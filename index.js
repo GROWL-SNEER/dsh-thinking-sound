@@ -68,10 +68,10 @@ function defaultSettings() {
     autoPlay: true,
     clip: 'builtin',
     loop: true,
-    volume: 1,
+    volume: 0.5,
     minPlayMs: { builtin: BUILTIN_MIN_PLAY_MS, custom: CUSTOM_MIN_PLAY_MS },
     fade: { mode: 'fade', inMs: 500, outMs: 2000 },
-    waitFade: { mode: 'follow', inMs: 500, outMs: 2000 },
+    waitFade: { mode: 'custom', inMs: 1000, outMs: 2000 },
     pauseOnWaiting: true,
     // Whether the sidebar foot shows the plugin's entry beside Settings.
     sidebar: true,
@@ -80,14 +80,14 @@ function defaultSettings() {
       enabled: true,
       // Percentage of the viewport's shorter side: the widget scales with the
       // window instead of being pinned to a pixel size.
-      sizePct: 22,
-      x: 0.1,
-      y: 0.86,
+      sizePct: 14,
+      x: 0.229,
+      y: 0.928,
       // Clip aspect (width / height), learned from the video itself.
       aspect: 0.906,
       // Playback multiplier for the widget clip.
-      speed: 1,
-      flipH: false,
+      speed: 2,
+      flipH: true,
       flipV: false,
       keyed: true,
       video: 'builtin',
