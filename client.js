@@ -546,6 +546,23 @@ window.__ModuleLoader__.load({
       },
 
       /**
+       * The audible envelope, 0..1, independent of the volume setting.
+       *
+       * The raw gain tops out at `volume`, so mirroring it directly made the
+       * widget stop at that opacity — a 40% volume left it permanently 40%
+       * transparent. Dividing by the configured volume keeps the fade *curve*
+       * while a fully faded-in clip reaches full opacity.
+       * @param {number} volume configured volume, 0..1.
+       * @returns {number} relative envelope, where 1 means fully faded in.
+       */
+      envelope(volume) {
+        const level = this.currentLevel()
+        const configured = typeof volume === 'number' && Number.isFinite(volume) ? volume : 1
+        const scale = Math.max(0.02, Math.min(1, configured))
+        return Math.max(0, Math.min(1, level / scale))
+      },
+
+      /**
        * @returns {AudioContext | null} the shared context, created on demand.
        */
       ensureContext() {
@@ -1441,6 +1458,11 @@ window.__ModuleLoader__.load({
       const flipV = widget !== null && widget.flipV === true
       const configuredAspect = widget === null ? 0.906 : clamp(widget.aspect, 0.2, 5)
       const speed = widgetSpeedOf(widget)
+      // The widget normalises the fade curve against this, so its steady state
+      // is fully opaque whatever the volume is.
+      const volume = settings !== null && typeof settings.volume === 'number'
+        ? clamp(settings.volume, 0, 1)
+        : 1
       const videoTag = widget !== null && widget.custom !== null && widget.custom !== undefined
         ? `${widget.custom.savedAt}:${widget.custom.size}`
         : 'builtin'
@@ -1537,7 +1559,10 @@ window.__ModuleLoader__.load({
         const tick = () => {
           const wrap = wrapRef.current
           if (wrap !== null) {
-            const level = preview ? 1 : engine.currentLevel()
+            // Follow the fade envelope, not the raw gain: the gain is capped by
+            // the volume setting, which would otherwise become the widget's
+            // maximum opacity.
+            const level = preview ? 1 : engine.envelope(volume)
             const opacity = Math.max(0, Math.min(1, level))
             // Writing the same value every frame still invalidates style, so
             // only touch the DOM when something actually changed.

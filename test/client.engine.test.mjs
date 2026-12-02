@@ -199,6 +199,18 @@ check('state transitions reach observers', observed > 0, String(observed))
 stopObserving()
 check('audio context was created once', contexts.length === 1, `${contexts.length} contexts`)
 
+// ── 1b. a quiet volume must not cap the widget's opacity ───────────────
+const quiet = { ...settingsDoc, volume: 0.4 }
+engine.sync(observation(false))
+await wait(20)
+engine.sync({ settings: quiet, running: true, waiting: false, mainId: 'session-test' })
+await wait(40)
+check('a quiet clip plays at its configured gain', Math.abs(engine.currentLevel() - 0.4) < 0.02, String(engine.currentLevel()))
+check('the fade envelope still reaches full opacity at 40%', engine.envelope(0.4) > 0.97, String(engine.envelope(0.4)))
+engine.sync({ settings: quiet, running: false, waiting: false, mainId: 'session-test' })
+await wait(30)
+check('a silent engine has no envelope', engine.envelope(0.4) === 0, String(engine.envelope(0.4)))
+
 // ── 2. repeated observations during the decode gap never stack ──────────
 created.length = 0
 engine.sync(observation(false))
