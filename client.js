@@ -1467,9 +1467,9 @@ window.__ModuleLoader__.load({
         ? `${widget.custom.savedAt}:${widget.custom.size}`
         : 'builtin'
 
-      const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
       const [measuredAspect, setMeasuredAspect] = useState(null)
       const [dragPos, setDragPos] = useState(null)
+      const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 })
       const dragRef = useRef(null)
       const dragPosRef = useRef(null)
       const wrapRef = useRef(null)
@@ -1478,32 +1478,50 @@ window.__ModuleLoader__.load({
       const shownRef = useRef(false)
       const aspectRef = useRef(0)
 
-      useEffect(() => {
-        const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight })
-        window.addEventListener('resize', onResize)
-        return () => window.removeEventListener('resize', onResize)
-      }, [])
-
-      // Size is a share of the viewport, so the widget keeps its proportion when
-      // the window changes instead of being pinned to a pixel count.
-      const height = Math.round(clamp((Math.min(viewport.w, viewport.h) * sizePct) / 100, 48, 1200))
       const aspect = measuredAspect === null ? configuredAspect : measuredAspect
-      const width = Math.round(height * aspect)
       const baseX = widget === null ? 0.1 : clamp(widget.x, 0, 1)
       const baseY = widget === null ? 0.86 : clamp(widget.y, 0, 1)
       const position = dragPos !== null ? dragPos : { x: baseX, y: baseY }
-      const margin = 2
-      const maxLeft = Math.max(margin, viewport.w - width - margin)
-      const maxTop = Math.max(margin, viewport.h - height - margin)
-      const left = Math.min(maxLeft, Math.max(margin, position.x * viewport.w - width / 2))
-      const top = Math.min(maxTop, Math.max(margin, position.y * viewport.h - height / 2))
-      const deviceScale = Math.max(0.5, Math.min(
-        2,
-        Math.min(typeof window.devicePixelRatio === 'number' ? window.devicePixelRatio : 1,
-          Math.sqrt(MAX_PROCESS_PIXELS / Math.max(1, width * height))),
-      ))
-      const canvasWidth = Math.max(1, Math.round(width * deviceScale))
-      const canvasHeight = Math.max(1, Math.round(height * deviceScale))
+
+      // The whole layout is CSS, so a window resize reflows it without any
+      // JavaScript: the size is a share of the shorter side, the anchor is a
+      // percentage of the viewport, and clamp() keeps the box on screen.
+      const sizeExpr = `clamp(48px, min(${sizePct}vh, ${sizePct}vw), 1200px)`
+      const widthExpr = `calc(${sizeExpr} * ${aspect.toFixed(4)})`
+      const halfWidthExpr = `calc(${sizeExpr} * ${(aspect / 2).toFixed(4)})`
+      const halfHeightExpr = `calc(${sizeExpr} / 2)`
+      const xPercent = `${(position.x * 100).toFixed(3)}%`
+      const yPercent = `${(position.y * 100).toFixed(3)}%`
+      const leftExpr = `clamp(2px, calc(${xPercent} - ${halfWidthExpr}), calc(100% - ${widthExpr} - 2px))`
+      const topExpr = `clamp(2px, calc(${yPercent} - ${halfHeightExpr}), calc(100% - ${sizeExpr} - 2px))`
+
+      // Only the canvas backing store needs pixel numbers, and it follows the
+      // element's rendered size whichever way that size changed.
+      useEffect(() => {
+        if (!enabled) return undefined
+        const wrap = wrapRef.current
+        if (wrap === null || typeof ResizeObserver !== 'function') return undefined
+        const measure = (width, height) => {
+          const scale = Math.max(0.5, Math.min(
+            2,
+            Math.min(typeof window.devicePixelRatio === 'number' ? window.devicePixelRatio : 1,
+              Math.sqrt(MAX_PROCESS_PIXELS / Math.max(1, width * height))),
+          ))
+          const next = {
+            w: Math.max(1, Math.round(width * scale)),
+            h: Math.max(1, Math.round(height * scale)),
+          }
+          setCanvasSize((previous) => (previous.w === next.w && previous.h === next.h ? previous : next))
+        }
+        const observer = new ResizeObserver((entries) => {
+          const entry = entries[0]
+          if (entry === undefined) return
+          const box = entry.contentRect
+          measure(box.width, box.height)
+        })
+        observer.observe(wrap)
+        return () => observer.disconnect()
+      }, [enabled])
 
       // Drives the video, mirrors the audio level into opacity, and repaints the
       // keyed frame, all on one loop, so a paused clip costs nothing.
@@ -1599,7 +1617,7 @@ window.__ModuleLoader__.load({
         }
         raf = requestAnimationFrame(tick)
         return () => cancelAnimationFrame(raf)
-      }, [enabled, preview, keyed, canvasWidth, canvasHeight, videoTag])
+      }, [enabled, preview, keyed, canvasSize.w, canvasSize.h, videoTag])
 
       // Playback speed is set imperatively: React does not manage playbackRate,
       // and a fresh source resets it, so it is re-applied whenever it changes.
@@ -1622,7 +1640,16 @@ window.__ModuleLoader__.load({
         } catch {
           // Capture is best effort; dragging still works without it.
         }
-        dragRef.current = { pointerId: event.pointerId, offsetX: event.clientX - left, offsetY: event.clientY - top }
+        // The element knows its own geometry, so the drag never depends on a
+        // mirrored copy of the layout.
+        const rect = wrap.getBoundingClientRect()
+        dragRef.current = {
+          pointerId: event.pointerId,
+          offsetX: event.clientX - rect.left,
+          offsetY: event.clientY - rect.top,
+          width: rect.width,
+          height: rect.height,
+        }
         dragPosRef.current = { x: position.x, y: position.y }
         setDragPos({ x: position.x, y: position.y })
         event.preventDefault()
@@ -1631,11 +1658,15 @@ window.__ModuleLoader__.load({
       const pointerMove = (event) => {
         const drag = dragRef.current
         if (drag === null || drag.pointerId !== event.pointerId) return
-        const nextLeft = Math.min(maxLeft, Math.max(margin, event.clientX - drag.offsetX))
-        const nextTop = Math.min(maxTop, Math.max(margin, event.clientY - drag.offsetY))
+        const vw = Math.max(1, window.innerWidth)
+        const vh = Math.max(1, window.innerHeight)
+        const maxLeft = Math.max(2, vw - drag.width - 2)
+        const maxTop = Math.max(2, vh - drag.height - 2)
+        const nextLeft = Math.min(maxLeft, Math.max(2, event.clientX - drag.offsetX))
+        const nextTop = Math.min(maxTop, Math.max(2, event.clientY - drag.offsetY))
         const next = {
-          x: (nextLeft + width / 2) / Math.max(1, viewport.w),
-          y: (nextTop + height / 2) / Math.max(1, viewport.h),
+          x: (nextLeft + drag.width / 2) / vw,
+          y: (nextTop + drag.height / 2) / vh,
         }
         dragPosRef.current = next
         setDragPos(next)
@@ -1675,10 +1706,10 @@ window.__ModuleLoader__.load({
         onPointerCancel: pointerUp,
         style: {
           position: 'fixed',
-          left: `${left}px`,
-          top: `${top}px`,
-          width: `${width}px`,
-          height: `${height}px`,
+          left: leftExpr,
+          top: topExpr,
+          width: widthExpr,
+          height: sizeExpr,
           opacity: 0,
           pointerEvents: 'none',
           cursor: 'grab',
@@ -1727,8 +1758,8 @@ window.__ModuleLoader__.load({
       }),
       h('canvas', {
         ref: canvasRef,
-        width: canvasWidth,
-        height: canvasHeight,
+        width: canvasSize.w === 0 ? 1 : canvasSize.w,
+        height: canvasSize.h === 0 ? 1 : canvasSize.h,
         'aria-hidden': 'true',
         style: {
           position: 'relative',
