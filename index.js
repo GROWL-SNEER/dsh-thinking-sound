@@ -766,6 +766,18 @@ export function apply(ctx, config) {
         sendJson(response, 400, { error: 'invalid-settings' })
         return
       }
+      // Keep the exact value the browser sent, so a value that arrives right and
+      // gets stored wrong (or the reverse) can be told apart from disk.
+      if (patch.volume !== undefined) {
+        try {
+          writeAtomic(path.join(dataRoot, 'last-save.json'), `${JSON.stringify({
+            at: new Date().toISOString(),
+            volume: patch.volume,
+          }, null, 2)}\n`)
+        } catch {
+          // Diagnostics only; never fail a save over it.
+        }
+      }
       const merged = {
         ...settings,
         ...patch,
