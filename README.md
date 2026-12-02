@@ -4,6 +4,12 @@
 
 Let your agent sing while it thinks and works.
 
+## 安装 · Install
+
+在 DSH 的「插件」面板中安装。被插件市场收录后，可直接在 dsh-market 里搜索 **Sound Set**。
+
+Install from the DSH Plugins panel. Once the plugin is listed in the market, search for **Sound Set**.
+
 ## 设置入口 · Where
 
 左侧「插件」→「思考时歌唱」→ 配置区。
