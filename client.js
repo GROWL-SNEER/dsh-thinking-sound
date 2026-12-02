@@ -1781,6 +1781,9 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M10.2 5.2 19 3.2v3.3l-8.8 2z', fill: 'currentColor' }))
     }
 
+    /** Class carrying the sidebar entry's focus styling. */
+    const SOUND_SET_ENTRY_CLASS = 'sound-set-entry'
+
     /**
      * Sidebar-foot entry beside Settings, hidden when the user turns it off.
      *
@@ -1794,18 +1797,16 @@ window.__ModuleLoader__.load({
       const { settings } = useSettings()
       const wide = props.wide !== false
       const [hover, setHover] = useState(false)
-      const [focused, setFocused] = useState(false)
       const enabled = settings === null || settings.sidebar !== false
       if (!enabled) return null
       return h('button', {
         type: 'button',
+        className: SOUND_SET_ENTRY_CLASS,
         'aria-label': 'Sound Set',
         title: 'Sound Set',
         onClick: () => { musicSeek.set(!musicSeek.open) },
         onMouseEnter: () => setHover(true),
         onMouseLeave: () => setHover(false),
-        onFocus: () => setFocused(true),
-        onBlur: () => setFocused(false),
         style: {
           position: 'relative',
           overflow: 'hidden',
@@ -1825,10 +1826,18 @@ window.__ModuleLoader__.load({
           textAlign: 'left',
           whiteSpace: 'nowrap',
           cursor: 'pointer',
-          outline: focused ? '2px solid var(--dsw-focus-ring-color, #7aaaff)' : 'none',
-          outlineOffset: focused ? '1px' : '0',
+          // The ring itself lives in the stylesheet so it can tell a mouse click
+          // apart from keyboard focus; see SOUND_SET_ENTRY_CLASS.
+          outline: 'none',
         },
       },
+      h('style', { key: 'css' }, `
+        .${SOUND_SET_ENTRY_CLASS}:focus { outline: none; }
+        .${SOUND_SET_ENTRY_CLASS}:focus-visible {
+          outline: 2px solid var(--dsw-focus-ring-color, #7aaaff);
+          outline-offset: 1px;
+        }
+      `),
       h(SoundSetIcon),
       wide
         ? h('span', {
