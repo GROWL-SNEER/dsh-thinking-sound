@@ -21,6 +21,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 const PACKAGE_ROOT = path.dirname(fileURLToPath(import.meta.url))
@@ -566,6 +567,25 @@ export function apply(ctx, config) {
   }
 
   let settings = loadSettings()
+
+  /**
+   * Record which build of this file the running process actually loaded.
+   *
+   * The Host half is only re-read on a process restart, while the browser half
+   * hot-replaces itself, so an edit can be on disk yet not in effect. Writing the
+   * digest of the loaded file makes that difference readable from disk: compare
+   * `build` here with the digest of index.js on disk.
+   */
+  try {
+    const selfPath = fileURLToPath(import.meta.url)
+    const build = createHash('sha256').update(fs.readFileSync(selfPath)).digest('hex').slice(0, 12)
+    writeAtomic(path.join(dataRoot, 'host-state.json'), `${JSON.stringify({
+      build,
+      loadedAt: new Date().toISOString(),
+    }, null, 2)}\n`)
+  } catch (error) {
+    ctx.logger?.warn(`thinking-sound: could not record the loaded build: ${String(error)}`)
+  }
 
   /**
    * Persist the current settings.
