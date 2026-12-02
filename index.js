@@ -181,7 +181,9 @@ function normalizeSettings(input, customClip, customWidget) {
     autoPlay: typeof source.autoPlay === 'boolean' ? source.autoPlay : base.autoPlay,
     clip,
     loop: typeof source.loop === 'boolean' ? source.loop : base.loop,
-    volume: clampNumber(source.volume, 0, 1, base.volume),
+    // Volume is a 0..1 fraction, so it must not go through the rounding clamp:
+    // rounding turned every value below half into silence and the rest into full.
+    volume: clampFraction(source.volume, base.volume),
     minPlayMs: {
       builtin: clampNumber(minPlay.builtin, 0, MAX_MIN_PLAY_MS, BUILTIN_MIN_PLAY_MS),
       custom: clampNumber(minPlay.custom, 0, MAX_MIN_PLAY_MS, CUSTOM_MIN_PLAY_MS),
