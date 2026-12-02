@@ -81,13 +81,13 @@ function defaultSettings() {
       // Percentage of the viewport's shorter side: the widget scales with the
       // window instead of being pinned to a pixel size.
       sizePct: 14,
-      x: 0.229,
-      y: 0.928,
+      x: 0.282,
+      y: 0.9277,
       // Clip aspect (width / height), learned from the video itself.
-      aspect: 0.906,
+      aspect: 1,
       // Playback multiplier for the widget clip.
-      speed: 2,
-      flipH: true,
+      speed: 1,
+      flipH: false,
       flipV: false,
       keyed: true,
       video: 'builtin',
