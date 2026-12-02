@@ -1,0 +1,18 @@
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+
+# Dependencies and build artefacts
+node_modules/
+__pycache__/
+*.pyc
+
+# Scratch copies from a broken edit; history lives in git instead
+*.corrupt
+*.orig
+*.bak
+*.rej
+*.tmp
+
+# Local logs and anything a test run drops next to the sources
+*.log

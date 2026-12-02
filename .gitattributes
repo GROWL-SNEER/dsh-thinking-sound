@@ -1,0 +1,8 @@
+# Keep line endings stable: these files are served to the browser byte for byte,
+# and a CRLF conversion would show up as a whole-file change on every commit.
+* text=auto eol=lf
+
+*.mp3 binary
+*.mp4 binary
+*.webp binary
+*.png binary
