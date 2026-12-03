@@ -1964,7 +1964,9 @@ window.__ModuleLoader__.load({
 
           engine.spectrumInto(bins)
           context2d.clearRect(0, 0, width, height)
-          const gap = Math.max(1, Math.round(2 * dpr))
+          // A very short strip would spend more height on gaps than on bars, so
+          // the rows tighten up instead of pushing each other off the top.
+          const gap = height > SPECTRUM_BARS * 3 ? Math.max(1, Math.round(2 * dpr)) : 0
           const barHeight = Math.max(1, (height - gap * (SPECTRUM_BARS - 1)) / SPECTRUM_BARS)
           context2d.fillStyle = color
           for (let index = 0; index < SPECTRUM_BARS; index += 1) {
