@@ -1686,6 +1686,8 @@ window.__ModuleLoader__.load({
       const [dragPos, setDragPos] = useState(null)
       const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 })
       const [snapBox, setSnapBox] = useState(null)
+      /** Horizontal offset while a snapped widget is being dragged. */
+      const [dragOffsetX, setDragOffsetX] = useState(null)
       const dragRef = useRef(null)
       const dragPosRef = useRef(null)
       const wrapRef = useRef(null)
@@ -1865,6 +1867,10 @@ window.__ModuleLoader__.load({
           offsetY: event.clientY - rect.top,
           width: rect.width,
           height: rect.height,
+          // Snapped: only the horizontal offset may move.
+          snapped: snapBox !== null,
+          startX: event.clientX,
+          startOffsetX: snapOffsetX,
         }
         dragPosRef.current = { x: position.x, y: position.y }
         setDragPos({ x: position.x, y: position.y })
@@ -1874,6 +1880,11 @@ window.__ModuleLoader__.load({
       const pointerMove = (event) => {
         const drag = dragRef.current
         if (drag === null || drag.pointerId !== event.pointerId) return
+        if (drag.snapped === true) {
+          const nextOffset = clamp(drag.startOffsetX + (event.clientX - drag.startX), -600, 600)
+          setDragOffsetX(nextOffset)
+          return
+        }
         const vw = Math.max(1, window.innerWidth)
         const vh = Math.max(1, window.innerHeight)
         const maxLeft = Math.max(2, vw - drag.width - 2)
@@ -1899,6 +1910,21 @@ window.__ModuleLoader__.load({
           } catch {
             // Capture may already be gone.
           }
+        }
+        const snapDrag = drag.snapped === true ? dragOffsetX : null
+        if (snapDrag !== null && settings !== null) {
+          const nextOffset = clamp(snapDrag, -600, 600)
+          try {
+            store.set({
+              ...settings,
+              widget: { ...settings.widget, snapOffsetX: nextOffset },
+            }, null)
+          } catch {
+            // A frozen store only costs the optimistic frame.
+          }
+          setDragOffsetX(null)
+          void store.save({ widget: { snapOffsetX: nextOffset } }).catch(() => {})
+          return
         }
         const settled = dragPosRef.current
         dragPosRef.current = null
@@ -1929,6 +1955,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (!enabled || !snapEnabled) {
           setSnapBox(null)
+          setDragOffsetX(null)
           return undefined
         }
         let reported = ''
@@ -1954,8 +1981,8 @@ window.__ModuleLoader__.load({
           }
           const rect = found.node.getBoundingClientRect()
           const next = {
-            left: Math.round(rect.left + snapOffsetX),
-            bottom: Math.round(window.innerHeight - (rect.top + snapOffsetY)),
+            left: Math.round(rect.left),
+            bottom: Math.round(window.innerHeight - rect.top),
           }
           setSnapBox((previous) => (previous !== null
             && previous.left === next.left
@@ -1978,15 +2005,19 @@ window.__ModuleLoader__.load({
       // so the widget never overlaps the place the user types.
       const snapStyle = snapBox === null
         ? { left: leftExpr, top: topExpr }
-        : { left: `${snapBox.left}px`, bottom: `${snapBox.bottom}px`, top: 'auto' }
+        : {
+          left: `${snapBox.left + (dragOffsetX === null ? snapOffsetX : dragOffsetX)}px`,
+          bottom: `${snapBox.bottom + snapOffsetY}px`,
+          top: 'auto',
+        }
 
       return h('div', {
         ref: wrapRef,
         role: 'presentation',
-        onPointerDown: snapBox === null ? pointerDown : undefined,
-        onPointerMove: snapBox === null ? pointerMove : undefined,
-        onPointerUp: snapBox === null ? pointerUp : undefined,
-        onPointerCancel: snapBox === null ? pointerUp : undefined,
+        onPointerDown: pointerDown,
+        onPointerMove: pointerMove,
+        onPointerUp: pointerUp,
+        onPointerCancel: pointerUp,
         style: {
           position: 'fixed',
           ...snapStyle,
@@ -1994,7 +2025,7 @@ window.__ModuleLoader__.load({
           height: sizeExpr,
           opacity: 0,
           pointerEvents: 'none',
-          cursor: snapBox === null ? 'grab' : 'default',
+          cursor: snapBox === null ? 'grab' : 'ew-resize',
           touchAction: 'none',
           userSelect: 'none',
           zIndex: 45,
