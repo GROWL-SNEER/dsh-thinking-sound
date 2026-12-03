@@ -2938,7 +2938,7 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: styles.divider }),
-        h('div', { style: styles.sectionTitle }, t('generalSection')),
+        h('div', { style: styles.sectionTitle }, `||-${t('generalSection')}-||`),
 
         h('div', { style: styles.row },
           h('div', null,
@@ -3166,7 +3166,7 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: styles.divider }),
-        h('div', { style: styles.sectionTitle }, t('widgetSection')),
+        h('div', { style: styles.sectionTitle }, `||-${t('widgetSection')}-||`),
 
         h('div', { style: styles.row },
           h('div', null,
@@ -3354,7 +3354,7 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: styles.divider }),
-        h('div', { style: styles.sectionTitle }, t('spectrumSection')),
+        h('div', { style: styles.sectionTitle }, `||-${t('spectrumSection')}-||`),
 
         h('div', { style: styles.row },
           h('div', null,
