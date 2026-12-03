@@ -64,16 +64,10 @@ window.__ModuleLoader__.load({
       spectrumGradientColorsHint: 'The colour at each end of the gradient.',
       spectrumGradientFrom: 'First colour',
       spectrumGradientTo: 'Second colour',
-      spectrumBarStyle: 'Bar shape',
-      spectrumBarStyleHint: 'Solid bars, or the same bars cut into steps.',
-      spectrumBarStyleBar: 'Solid',
-      spectrumBarStyleStep: 'Stepped',
       spectrumRadiusHead: 'Head corner radius',
       spectrumRadiusHeadHint: 'Rounding at the growing end of a bar.',
       spectrumRadiusTail: 'Tail corner radius',
       spectrumRadiusTailHint: 'Rounding at the end that sits against the sidebar.',
-      spectrumSteps: 'Step count',
-      spectrumStepsHint: 'How many pieces a stepped bar is cut into.',
       spectrumFollow: 'Fade with the audio',
       spectrumFollowHint: 'When off, the strip stays visible and drains to rest while nothing plays.',
       spectrumPreview: 'Preview spectrum',
@@ -195,16 +189,10 @@ window.__ModuleLoader__.load({
       spectrumGradientColorsHint: '渐变两端的颜色。',
       spectrumGradientFrom: '第一种颜色',
       spectrumGradientTo: '第二种颜色',
-      spectrumBarStyle: '柱体样式',
-      spectrumBarStyleHint: '整根柱子，或切成若干段。',
-      spectrumBarStyleBar: '直柱',
-      spectrumBarStyleStep: '阶梯',
       spectrumRadiusHead: '头部圆角',
       spectrumRadiusHeadHint: '柱体伸出那一端的圆角。',
       spectrumRadiusTail: '尾部圆角',
       spectrumRadiusTailHint: '贴靠侧栏那一端的圆角。',
-      spectrumSteps: '分段数量',
-      spectrumStepsHint: '阶梯样式中一根柱子被切成几段。',
       spectrumFollow: '跟随音频渐入渐出',
       spectrumFollowHint: '关闭时频谱常驻，音频不播放时回落到最低。',
       spectrumPreview: '预览频谱',
@@ -342,10 +330,8 @@ window.__ModuleLoader__.load({
         gradientDirection: 'down',
         gradientFrom: '#ffffff',
         gradientTo: '#8ab4ff',
-        barStyle: 'bar',
         radiusHead: 3,
         radiusTail: 3,
-        steps: 3,
       },
       widget: {
         enabled: true,
@@ -2294,10 +2280,8 @@ window.__ModuleLoader__.load({
         : 'down'
       const gradientFrom = typeof cfg.gradientFrom === 'string' ? cfg.gradientFrom : '#ffffff'
       const gradientTo = typeof cfg.gradientTo === 'string' ? cfg.gradientTo : '#8ab4ff'
-      const barStyle = cfg.barStyle === 'step' ? 'step' : 'bar'
       const radiusHead = clamp(Math.round(typeof cfg.radiusHead === 'number' ? cfg.radiusHead : 3), 0, 24)
       const radiusTail = clamp(Math.round(typeof cfg.radiusTail === 'number' ? cfg.radiusTail : 3), 0, 24)
-      const steps = clamp(Math.round(typeof cfg.steps === 'number' ? cfg.steps : 3), 2, 10)
       const offsetPx = clamp(Math.round(typeof cfg.offsetPx === 'number' ? cfg.offsetPx : 0), -200, 400)
       const offsetYPx = clamp(Math.round(typeof cfg.offsetYPx === 'number' ? cfg.offsetYPx : 0), -400, 400)
       const color = typeof cfg.color === 'string' ? cfg.color : fallback.color
@@ -2307,7 +2291,7 @@ window.__ModuleLoader__.load({
       const gain = clamp(typeof cfg.gain === 'number' ? cfg.gain : 1, 0.3, 3)
       const previewOn = useSpectrumPreview()
       useEffect(() => {
-        const stamp = `gradient=${gradient} dir=${gradientDirection} style=${barStyle} steps=${steps}`
+        const stamp = `gradient=${gradient} dir=${gradientDirection}`
           + ` rHead=${radiusHead} rTail=${radiusTail} softEnd=${softEnd}`
         if (stamp === lastReported.current) return
         lastReported.current = stamp
@@ -2321,7 +2305,7 @@ window.__ModuleLoader__.load({
         } catch {
           // Diagnostics must never break the strip.
         }
-      }, [gradient, gradientDirection, barStyle, steps, radiusHead, radiusTail, softEnd])
+      }, [gradient, gradientDirection, radiusHead, radiusTail, softEnd])
       // The strip belongs to an open conversation; a preview still has to work
       // from the blank new-session screen, where the user may be setting it up.
       const visible = enabled && (openSession || previewOn)
@@ -2492,7 +2476,6 @@ window.__ModuleLoader__.load({
           const headRadius = Math.min(radiusHead * dpr, barHeight / 2)
           const tailRadius = Math.min(radiusTail * dpr, barHeight / 2)
           const barRadius = [tailRadius, headRadius, headRadius, tailRadius]
-          const segmentGap = Math.max(1, Math.round(1.5 * dpr))
 
           for (let index = 0; index < rows; index += 1) {
             let target = 0
@@ -2526,25 +2509,6 @@ window.__ModuleLoader__.load({
             // Low frequencies at the bottom, like a rotated equaliser.
             const y = height - (index + 1) * slot + inset
 
-            if (barStyle === 'step') {
-              // The same bar cut into equal segments that fill from the tail.
-              const each = (length - segmentGap * (steps - 1)) / steps
-              if (each >= 1) {
-                const segmentRadius = Math.min(headRadius, each / 2)
-                for (let segment = 0; segment < steps; segment += 1) {
-                  const x = segment * (each + segmentGap)
-                  context2d.beginPath()
-                  if (typeof context2d.roundRect === 'function') {
-                    context2d.roundRect(x, y, each, barHeight, segmentRadius)
-                  } else {
-                    context2d.rect(x, y, each, barHeight)
-                  }
-                  context2d.fill()
-                }
-                continue
-              }
-            }
-
             context2d.beginPath()
             if (typeof context2d.roundRect === 'function') {
               try {
@@ -2574,7 +2538,7 @@ window.__ModuleLoader__.load({
         frame = window.requestAnimationFrame(tick)
         return () => window.cancelAnimationFrame(frame)
       }, [visible, color, alpha, volume, heightPct, previewOn, following, gain, barCount, barLengthPct,
-        gradient, gradientDirection, gradientFrom, gradientTo, barStyle, radiusHead, radiusTail, steps])
+        gradient, gradientDirection, gradientFrom, gradientTo, radiusHead, radiusTail])
 
       if (!visible) return null
 
@@ -3300,10 +3264,8 @@ window.__ModuleLoader__.load({
         : 'down'
       const spectrumGradientFrom = typeof spectrumCfg.gradientFrom === 'string' ? spectrumCfg.gradientFrom : '#ffffff'
       const spectrumGradientTo = typeof spectrumCfg.gradientTo === 'string' ? spectrumCfg.gradientTo : '#8ab4ff'
-      const spectrumBarStyle = spectrumCfg.barStyle === 'step' ? 'step' : 'bar'
       const spectrumRadiusHead = clamp(Math.round(typeof spectrumCfg.radiusHead === 'number' ? spectrumCfg.radiusHead : 3), 0, 24)
       const spectrumRadiusTail = clamp(Math.round(typeof spectrumCfg.radiusTail === 'number' ? spectrumCfg.radiusTail : 3), 0, 24)
-      const spectrumSteps = clamp(Math.round(typeof spectrumCfg.steps === 'number' ? spectrumCfg.steps : 3), 2, 10)
       const spectrumColor = typeof spectrumCfg.color === 'string' ? spectrumCfg.color : '#ffffff'
       const spectrumOpacity = Math.round(clamp(typeof spectrumCfg.opacity === 'number' ? spectrumCfg.opacity : 0.7, 0, 1) * 100)
       const widgetVideoName = widgetCfg.video === 'custom'
@@ -4178,36 +4140,6 @@ window.__ModuleLoader__.load({
 
         h('div', { style: styles.row },
           h('div', null,
-            h('div', { style: styles.label }, t('spectrumOffset')),
-            h('div', { style: styles.hint }, t('spectrumOffsetHint')),
-          ),
-          h('div', { style: styles.control },
-            h('input', {
-              type: 'range',
-              'aria-label': t('spectrumOffset'),
-              min: -200,
-              max: 400,
-              step: 1,
-              value: spectrumOffset,
-              style: styles.range,
-              onChange: (event) => {
-                commit({ spectrum: { offsetPx: clamp(Math.round(Number(event.target.value)), -200, 400) } })
-              },
-            }),
-            h(NumberField, {
-              value: spectrumOffset,
-              min: -200,
-              max: 400,
-              width: '52px',
-              suffix: 'px',
-              label: t('spectrumOffset'),
-              onCommit: (next) => { commit({ spectrum: { offsetPx: next } }) },
-            }),
-          ),
-        ),
-
-        h('div', { style: styles.row },
-          h('div', null,
             h('div', { style: styles.label }, t('spectrumGain')),
             h('div', { style: styles.hint }, t('spectrumGainHint')),
           ),
@@ -4236,6 +4168,37 @@ window.__ModuleLoader__.load({
             }),
           ),
         ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumOffset')),
+            h('div', { style: styles.hint }, t('spectrumOffsetHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumOffset'),
+              min: -200,
+              max: 400,
+              step: 1,
+              value: spectrumOffset,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { offsetPx: clamp(Math.round(Number(event.target.value)), -200, 400) } })
+              },
+            }),
+            h(NumberField, {
+              value: spectrumOffset,
+              min: -200,
+              max: 400,
+              width: '52px',
+              suffix: 'px',
+              label: t('spectrumOffset'),
+              onCommit: (next) => { commit({ spectrum: { offsetPx: next } }) },
+            }),
+          ),
+        ),
+
 
         h('div', { style: styles.row },
           h('div', null,
@@ -4391,22 +4354,6 @@ window.__ModuleLoader__.load({
 
         h('div', { style: styles.row },
           h('div', null,
-            h('div', { style: styles.label }, t('spectrumBarStyle')),
-            h('div', { style: styles.hint }, t('spectrumBarStyleHint')),
-          ),
-          h(Segmented, {
-            value: spectrumBarStyle,
-            label: t('spectrumBarStyle'),
-            options: [
-              { value: 'bar', label: t('spectrumBarStyleBar') },
-              { value: 'step', label: t('spectrumBarStyleStep') },
-            ],
-            onChange: (next) => { commit({ spectrum: { barStyle: next } }) },
-          }),
-        ),
-
-        h('div', { style: styles.row },
-          h('div', null,
             h('div', { style: styles.label }, t('spectrumRadiusHead')),
             h('div', { style: styles.hint }, t('spectrumRadiusHeadHint')),
           ),
@@ -4461,37 +4408,6 @@ window.__ModuleLoader__.load({
               suffix: 'px',
               label: t('spectrumRadiusTail'),
               onCommit: (next) => { commit({ spectrum: { radiusTail: next } }) },
-            }),
-          ),
-        ),
-
-        h('div', { style: styles.row },
-          h('div', null,
-            h('div', { style: styles.label }, t('spectrumSteps')),
-            h('div', { style: styles.hint }, t('spectrumStepsHint')),
-          ),
-          h('div', { style: styles.control },
-            h('input', {
-              type: 'range',
-              'aria-label': t('spectrumSteps'),
-              min: 2,
-              max: 10,
-              step: 1,
-              value: spectrumSteps,
-              disabled: spectrumBarStyle !== 'step',
-              style: styles.range,
-              onChange: (event) => {
-                commit({ spectrum: { steps: clamp(Math.round(Number(event.target.value)), 2, 10) } })
-              },
-            }),
-            h(NumberField, {
-              value: spectrumSteps,
-              min: 2,
-              max: 10,
-              width: '44px',
-              disabled: spectrumBarStyle !== 'step',
-              label: t('spectrumSteps'),
-              onCommit: (next) => { commit({ spectrum: { steps: next } }) },
             }),
           ),
         ),

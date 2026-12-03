@@ -99,11 +99,9 @@ function defaultSettings() {
       gradientDirection: 'down',
       gradientFrom: '#ffffff',
       gradientTo: '#8ab4ff',
-      // Bar shape: a solid bar, or the same bar cut into steps.
-      barStyle: 'bar',
+      // Corner radii of the solid bar: head is the growing end, tail the base.
       radiusHead: 3,
       radiusTail: 3,
-      steps: 3,
     },
     widget: {
       enabled: true,
@@ -145,8 +143,6 @@ const MAX_SPECTRUM_BAR_LENGTH = 25
 /** Corner radii, step count and vertical/horizontal nudges. */
 const MIN_SPECTRUM_RADIUS = 0
 const MAX_SPECTRUM_RADIUS = 24
-const MIN_SPECTRUM_STEPS = 2
-const MAX_SPECTRUM_STEPS = 10
 /** Nudge from the sidebar edge, in CSS pixels. */
 const MIN_SPECTRUM_OFFSET = -200
 const MAX_SPECTRUM_OFFSET = 400
@@ -312,10 +308,8 @@ function normalizeSettings(input, customClip, customWidget) {
         : base.spectrum.gradientDirection,
       gradientFrom: normalizeColor(spectrum.gradientFrom, base.spectrum.gradientFrom),
       gradientTo: normalizeColor(spectrum.gradientTo, base.spectrum.gradientTo),
-      barStyle: spectrum.barStyle === 'step' ? 'step' : 'bar',
       radiusHead: clampNumber(spectrum.radiusHead, MIN_SPECTRUM_RADIUS, MAX_SPECTRUM_RADIUS, base.spectrum.radiusHead),
       radiusTail: clampNumber(spectrum.radiusTail, MIN_SPECTRUM_RADIUS, MAX_SPECTRUM_RADIUS, base.spectrum.radiusTail),
-      steps: clampNumber(spectrum.steps, MIN_SPECTRUM_STEPS, MAX_SPECTRUM_STEPS, base.spectrum.steps),
     },
     widget: {
       enabled: typeof widget.enabled === 'boolean' ? widget.enabled : base.widget.enabled,
