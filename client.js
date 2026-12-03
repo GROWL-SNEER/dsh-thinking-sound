@@ -2121,10 +2121,14 @@ window.__ModuleLoader__.load({
     const MAX_SPECTRUM_BAR_LENGTH = 25
     /** Repaint ceiling: the bars only need to look alive. */
     const SPECTRUM_MIN_FRAME_MS = 1000 / 30
-    /** Bins worth drawing: the whole analyser range, so no row is left dead. */
+    /** Bins worth drawing: above ~15 kHz recordings carry almost nothing. */
     const SPECTRUM_USABLE_BINS = 256
+    const SPECTRUM_USABLE_RATIO = 0.62
     /** High bands carry far less energy; lift them so the top rows still move. */
-    const SPECTRUM_TREBLE_LIFT = 1.6
+    const SPECTRUM_TREBLE_LIFT = 2.5
+    /** Per-row automatic gain: how fast its ceiling relaxes, and its floor. */
+    const SPECTRUM_CEILING_DECAY = 0.996
+    const SPECTRUM_CEILING_FLOOR = 0.12
 
     /**
      * Frequency bands, low at the bottom, spaced logarithmically so the bass
@@ -2135,8 +2139,9 @@ window.__ModuleLoader__.load({
     function spectrumRanges(barCount, binCount) {
       // Never ask for more bins than the analyser reports, and never leave a row
       // with an empty range: such a row would sit at its minimum forever.
+      const reported = binCount === undefined ? SPECTRUM_USABLE_BINS : binCount
       const usable = Math.max(8, Math.min(
-        binCount === undefined ? SPECTRUM_USABLE_BINS : binCount,
+        Math.floor(reported * SPECTRUM_USABLE_RATIO),
         SPECTRUM_USABLE_BINS,
       ))
       const ranges = []
@@ -2376,6 +2381,9 @@ window.__ModuleLoader__.load({
 
         const bins = new Uint8Array(engine.binCount())
         const levels = new Float32Array(MAX_SPECTRUM_BARS)
+        // Slow per-row peak follower: a band that is inherently quiet still gets
+        // to swing across its own range instead of sitting near zero.
+        const ceilings = new Float32Array(MAX_SPECTRUM_BARS)
         let frame = 0
         let lastPaint = 0
         let shownOpacity = -1
@@ -2476,10 +2484,14 @@ window.__ModuleLoader__.load({
                 const value = bins[bin]
                 if (value > peak) peak = value
               }
+              const raw = peak / 255
+              // Follow this band's own peak, then report the level relative to it.
+              ceilings[index] = Math.max(raw, ceilings[index] * SPECTRUM_CEILING_DECAY)
+              const relative = raw / Math.max(ceilings[index], SPECTRUM_CEILING_FLOOR)
               // Rows at the top are the treble bands; lift them so they respond
               // to music instead of hovering at zero.
               const lift = 1 + (index / Math.max(1, rows - 1)) * (SPECTRUM_TREBLE_LIFT - 1)
-              target = Math.min(1, (peak / 255) * lift)
+              target = Math.min(1, relative * lift)
             }
             // A little inertia: bars fall slower than they rise. The gain
             // stretches how far a bar travels for the same level.
