@@ -38,6 +38,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // ── stubbed Web Audio ───────────────────────────────────────────────────
 const created = []
 const contexts = []
+/** Every analyser the production code built, newest last. */
+const analysers = []
 /** Gain ramps scheduled by production code, for fade-duration assertions. */
 const ramps = []
 
@@ -52,6 +54,26 @@ class FakeGain {
     }
   }
   connect(){}
+  disconnect(){}
+}
+
+/** Stand-in for AnalyserNode: reports a fixed ramp so bars have something to draw. */
+class FakeAnalyser {
+  constructor() {
+    this.fftSize = 2048
+    this.smoothingTimeConstant = 0.8
+    this.reads = 0
+    this.connected = false
+  }
+  connect(){ this.connected = true }
+  disconnect(){ this.connected = false }
+  getByteFrequencyData(array){
+    this.reads += 1
+    for (let index = 0; index < array.length; index += 1) {
+      array[index] = index % 8 === 0 ? 0 : Math.min(255, 40 + index)
+    }
+    return array
+  }
 }
 
 class FakeSource {
@@ -84,6 +106,7 @@ class FakeContext {
   }
   get currentTime(){ return (Date.now() - this.t0) / 1000 }
   createGain(){ return new FakeGain() }
+  createAnalyser(){ const analyser = new FakeAnalyser(); analysers.push(analyser); return analyser }
   createBufferSource(){ return new FakeSource() }
   async resume(){ this.state = 'running' }
   async close(){ this.state = 'closed' }
@@ -185,6 +208,7 @@ check('engine is published on the page', engine !== undefined && typeof engine.s
 check('registers a Sound Set action beside Settings', registrations.some((entry) => entry.name === 'sidebar.footer.action' && entry.id === 'thinking-sound.soundset'))
 check('labels that action Sound Set', registrations.some((entry) => entry.name === 'sidebar.footer.action' && typeof entry.label === 'function' && entry.label() === 'Sound Set'))
 check('registers the Sound Set dialog in the frame overlay', registrations.some((entry) => entry.name === 'shell.overlay' && entry.id === 'thinking-sound.soundset'))
+check('registers the spectrum layer', registrations.some((entry) => entry.name === 'shell.overlay' && entry.id === 'thinking-sound.spectrum'))
 check('still registers the widget layer and tracker', registrations.some((entry) => entry.id === 'thinking-sound.widget') && registrations.some((entry) => entry.id === 'thinking-sound.tracker'))
 check('still registers the bundle configuration page', registrations.some((entry) => entry.name === 'plugins.bundle.config' && entry.key === 'dsh-thinking-sound'))
 check('silent engine reports level 0', engine.currentLevel() === 0)
@@ -195,6 +219,13 @@ await wait(40)
 check('running true starts one source', created.filter((s) => s.started).length === 1, `${created.length} created`)
 check('engine reports playing', engine.playing === true)
 check('audible engine reports a level the widget can mirror', engine.currentLevel() > 0.9, String(engine.currentLevel()))
+// The spectrum reads the analyser the engine keeps after the gain node.
+const bins = new Uint8Array(engine.binCount())
+check('the analyser has 128 bins', engine.binCount() === 128, String(engine.binCount()))
+engine.spectrumInto(bins)
+check('a playing engine reports a spectrum', bins.some((value) => value > 0), `${bins.filter((value) => value > 0).length} bins`)
+check('the analyser is wired into the graph', analysers.length > 0 && analysers[analysers.length - 1].connected === true)
+check('the analyser reads at the configured size', analysers[analysers.length - 1].fftSize === 256, String(analysers[analysers.length - 1].fftSize))
 check('state transitions reach observers', observed > 0, String(observed))
 stopObserving()
 check('audio context was created once', contexts.length === 1, `${contexts.length} contexts`)
@@ -228,6 +259,8 @@ engine.sync(observation(false))
 await wait(30)
 check('running false stops playback', engine.playing === false)
 check('no source is left audible', liveSources() === 0, `${liveSources()} live`)
+engine.spectrumInto(bins)
+check('a stopped engine reports no spectrum', bins.every((value) => value === 0))
 
 // ── 4. a hot replacement silences the previous generation ───────────────
 engine.sync(observation(true))
@@ -235,10 +268,12 @@ await wait(40)
 check('previous generation is playing before replacement', engine.playing === true)
 const beforeContext = engine.context
 const beforeBuffer = engine.buffer
+const beforeAnalyser = engine.analyser
 const beforeContexts = contexts.length
 const replaced = await bootGeneration('?gen=2')
 check('replacement publishes a new engine', replaced !== engine)
 check('replacement reuses the audio graph instead of rebuilding it', contexts.length === beforeContexts, `${contexts.length} contexts vs ${beforeContexts}`)
+check('replacement keeps the analyser so the spectrum survives', replaced.analyser === beforeAnalyser)
 check('replacement keeps the same context', replaced.context === beforeContext)
 check('replacement reuses the decoded buffer', replaced.buffer === beforeBuffer)
 check('replacement keeps the audible level', replaced.gainLevel > 0.5, String(replaced.gainLevel))

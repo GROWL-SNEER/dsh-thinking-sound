@@ -41,6 +41,15 @@ window.__ModuleLoader__.load({
       autoPlayHint: 'Start the clip when the agent begins thinking and working.',
       sidebarEntry: 'Sidebar entry',
       sidebarEntryHint: 'Show the Sound Set entry beside Settings in the left column.',
+      spectrumSection: 'Spectrum',
+      spectrumEnabled: 'Show the spectrum',
+      spectrumEnabledHint: 'A strip beside the conversation that follows the playing clip.',
+      spectrumHeight: 'Maximum height',
+      spectrumHeightHint: 'Share of the window height the strip may occupy.',
+      spectrumColor: 'Colour',
+      spectrumColorHint: 'Bar colour; white is barely visible on a light theme.',
+      spectrumOpacity: 'Opacity',
+      spectrumOpacityHint: 'How strongly the bars stand out.',
       clip: 'Audio clip',
       useBuiltin: 'Use the built-in clip',
       clipCustom: 'My clip',
@@ -117,6 +126,15 @@ window.__ModuleLoader__.load({
       autoPlayHint: '智能体开始思考与工作时自动播放音频。',
       sidebarEntry: '左侧栏入口',
       sidebarEntryHint: '在左侧栏「设置」旁显示 Sound Set 入口。',
+      spectrumSection: '频谱',
+      spectrumEnabled: '显示频谱',
+      spectrumEnabledHint: '在对话左侧显示一条随音频跳动的频谱条。',
+      spectrumHeight: '最大高度',
+      spectrumHeightHint: '频谱条最多占窗口高度的百分比。',
+      spectrumColor: '频谱颜色',
+      spectrumColorHint: '柱子的颜色；浅色主题下白色几乎看不见。',
+      spectrumOpacity: '不透明度',
+      spectrumOpacityHint: '柱子的明显程度。',
       clip: '音频片段',
       useBuiltin: '改用内置音频',
       clipCustom: '我的音频',
@@ -201,6 +219,8 @@ window.__ModuleLoader__.load({
 
     const BUILTIN_MIN_PLAY_MS = 3000
     const CUSTOM_MIN_PLAY_MS = 0
+    /** 256 samples give 128 bins: enough detail for ~24 drawn bars, cheap to read. */
+    const SPECTRUM_FFT_SIZE = 256
 
     const FALLBACK_SETTINGS = {
       version: 2,
@@ -214,6 +234,12 @@ window.__ModuleLoader__.load({
       pauseOnWaiting: true,
       sidebar: true,
       custom: null,
+      spectrum: {
+        enabled: true,
+        maxHeightPct: 16,
+        color: '#ffffff',
+        opacity: 0.7,
+      },
       widget: {
         enabled: true,
         sizePct: 14,
@@ -474,6 +500,8 @@ window.__ModuleLoader__.load({
       context: null,
       /** @type {GainNode | null} */
       gain: null,
+      /** @type {AnalyserNode | null} */
+      analyser: null,
       /** @type {AudioBufferSourceNode | null} */
       source: null,
       /** @type {AudioBuffer | null} */
@@ -543,6 +571,36 @@ window.__ModuleLoader__.load({
       currentLevel() {
         if (!this.playing || this.paused || this.context === null) return 0
         return Math.min(1, Math.max(0, this.levelAt(this.context.currentTime)))
+      },
+
+      /**
+       * Fill a byte array with the current spectrum, 0..255 per bin.
+       *
+       * The analyser sits after the gain node, so a faded-out clip reads as
+       * silence and the bars fall with the sound they belong to.
+       * @param {Uint8Array} target array sized to {@link binCount}.
+       * @returns {Uint8Array} the same array, filled.
+       */
+      spectrumInto(target) {
+        const analyser = this.analyser
+        if (analyser === null || !this.playing || this.paused) {
+          target.fill(0)
+          return target
+        }
+        try {
+          analyser.getByteFrequencyData(target)
+        } catch {
+          target.fill(0)
+        }
+        return target
+      },
+
+      /**
+       * Number of frequency bins the analyser reports.
+       * @returns {number} bin count.
+       */
+      binCount() {
+        return SPECTRUM_FFT_SIZE / 2
       },
 
       /**
@@ -747,7 +805,13 @@ window.__ModuleLoader__.load({
         const now = context.currentTime
         if (this.gain === null) {
           this.gain = context.createGain()
-          this.gain.connect(context.destination)
+          // The analyser sits after the gain, so the spectrum follows the fade
+          // envelope instead of showing a full-scale signal while faded out.
+          this.analyser = context.createAnalyser()
+          this.analyser.fftSize = SPECTRUM_FFT_SIZE
+          this.analyser.smoothingTimeConstant = 0.75
+          this.gain.connect(this.analyser)
+          this.analyser.connect(context.destination)
         }
         // Release anything still sounding before the replacement begins, so a
         // stale source can never overlap the new one.
@@ -1105,6 +1169,7 @@ window.__ModuleLoader__.load({
             context: liveContext,
             gain: liveGain,
             buffer: liveBuffer,
+            analyser: this.analyser,
             // Keeping the audible level lets the successor start from it, so a
             // replacement is not heard as a dip to silence.
             level: audibleNow ? Math.min(1, Math.max(0, this.levelAt(now))) : 0,
@@ -1220,6 +1285,23 @@ window.__ModuleLoader__.load({
               next.gain = carried.gain
               next.buffer = carried.buffer
               next.bufferTag = carried.tag
+              // The analyser lives in the carried context's graph, so the
+              // spectrum keeps drawing through a hot replacement.
+              next.analyser = carried.analyser !== undefined && carried.analyser !== null
+                ? carried.analyser
+                : null
+              if (next.analyser === null && typeof next.gain.connect === 'function') {
+                try {
+                  next.analyser = next.context.createAnalyser()
+                  next.analyser.fftSize = SPECTRUM_FFT_SIZE
+                  next.analyser.smoothingTimeConstant = 0.75
+                  next.gain.disconnect()
+                  next.gain.connect(next.analyser)
+                  next.analyser.connect(next.context.destination)
+                } catch {
+                  next.analyser = null
+                }
+              }
               next.gainTrack = null
               next.gainLevel = typeof carried.level === 'number' && Number.isFinite(carried.level)
                 ? Math.min(1, Math.max(0, carried.level))
@@ -1772,6 +1854,189 @@ window.__ModuleLoader__.load({
       }))
     }
 
+    // ---- spectrum ----
+
+    /** Bars drawn in the strip; more would blur into a solid block. */
+    const SPECTRUM_BARS = 22
+    /** Repaint ceiling: the bars only need to look alive. */
+    const SPECTRUM_MIN_FRAME_MS = 1000 / 30
+    /** Bins worth drawing; the top of the range carries almost no music energy. */
+    const SPECTRUM_USABLE_BINS = 96
+    /** Width of the strip, in CSS pixels. */
+    const SPECTRUM_STRIP_WIDTH = 76
+
+    /**
+     * Frequency bands, low at the bottom, spaced logarithmically so the bass
+     * does not take over the whole strip.
+     */
+    const SPECTRUM_RANGES = (() => {
+      const ranges = []
+      for (let index = 0; index < SPECTRUM_BARS; index += 1) {
+        const from = Math.floor(((index / SPECTRUM_BARS) ** 1.6) * SPECTRUM_USABLE_BINS)
+        const to = Math.floor((((index + 1) / SPECTRUM_BARS) ** 1.6) * SPECTRUM_USABLE_BINS)
+        ranges.push([from, Math.max(from + 1, Math.min(to, SPECTRUM_USABLE_BINS))])
+      }
+      return ranges
+    })()
+
+    /**
+     * The spectrum strip living at the left edge of the conversation.
+     *
+     * It reads the analyser the engine keeps after the gain node, so the bars
+     * follow the same fade the sound does, and it is anchored after the sidebar
+     * so it sits beside the conversation rather than on top of the navigation.
+     * @returns {object | null} the strip, or null when disabled.
+     */
+    function SpectrumLayer() {
+      const { settings } = useSettings()
+      const fallback = FALLBACK_SETTINGS.spectrum
+      const cfg = settings !== null && settings.spectrum !== null && settings.spectrum !== undefined
+        ? settings.spectrum
+        : fallback
+      const enabled = cfg === null || cfg.enabled !== false
+      const heightPct = clamp(Math.round(typeof cfg.maxHeightPct === 'number' ? cfg.maxHeightPct : fallback.maxHeightPct), 2, 40)
+      const color = typeof cfg.color === 'string' ? cfg.color : fallback.color
+      const alpha = clamp(typeof cfg.opacity === 'number' ? cfg.opacity : fallback.opacity, 0.05, 1)
+      const volume = settings !== null && typeof settings.volume === 'number' ? clamp(settings.volume, 0, 1) : 1
+
+      const stripRef = useRef(null)
+      const canvasRef = useRef(null)
+      const [anchor, setAnchor] = useState(56)
+
+      // Sit just right of the sidebar. Its width changes when the column is
+      // collapsed, so re-measure on resize and on a slow poll: the collapse is
+      // animated and does not always resize the element ResizeObserver sees.
+      useEffect(() => {
+        if (!enabled) return undefined
+        const measure = () => {
+          let node = null
+          try {
+            node = document.querySelector('aside, [data-slot="sidebar"], [data-sidebar]')
+          } catch {
+            node = null
+          }
+          const rect = node === null ? null : node.getBoundingClientRect()
+          const next = rect !== null && rect.width > 0 ? Math.round(rect.right) : 56
+          setAnchor((previous) => (previous === next ? previous : next))
+        }
+        measure()
+        window.addEventListener('resize', measure)
+        const timer = window.setInterval(measure, 2000)
+        return () => {
+          window.removeEventListener('resize', measure)
+          window.clearInterval(timer)
+        }
+      }, [enabled])
+
+      // Draw loop: read the analyser, smooth each band, paint one row per band.
+      useEffect(() => {
+        if (!enabled) return undefined
+        const strip = stripRef.current
+        const canvas = canvasRef.current
+        if (strip === null || canvas === null) return undefined
+        const context2d = canvas.getContext('2d')
+        if (context2d === null) return undefined
+
+        const bins = new Uint8Array(engine.binCount())
+        const levels = new Float32Array(SPECTRUM_BARS)
+        let frame = 0
+        let lastPaint = 0
+        let shownOpacity = -1
+
+        const paint = () => {
+          const rect = strip.getBoundingClientRect()
+          const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+          const width = Math.max(1, Math.round(rect.width * dpr))
+          const height = Math.max(1, Math.round(rect.height * dpr))
+          if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width
+            canvas.height = height
+          }
+          // Fade the whole strip with the audio envelope so it appears and
+          // disappears with the sound instead of popping.
+          const envelope = engine.envelope(volume)
+          const opacity = Math.round(envelope * alpha * 1000) / 1000
+          if (Math.abs(opacity - shownOpacity) > 0.01) {
+            shownOpacity = opacity
+            strip.style.opacity = String(opacity)
+          }
+          if (opacity <= 0.01) return
+
+          engine.spectrumInto(bins)
+          context2d.clearRect(0, 0, width, height)
+          const gap = Math.max(1, Math.round(2 * dpr))
+          const barHeight = Math.max(1, (height - gap * (SPECTRUM_BARS - 1)) / SPECTRUM_BARS)
+          context2d.fillStyle = color
+          for (let index = 0; index < SPECTRUM_BARS; index += 1) {
+            const [from, to] = SPECTRUM_RANGES[index]
+            let peak = 0
+            for (let bin = from; bin < to; bin += 1) {
+              const value = bins[bin]
+              if (value > peak) peak = value
+            }
+            // A little inertia: bars fall slower than they rise.
+            const target = peak / 255
+            levels[index] = levels[index] * 0.55 + target * 0.45
+            const barWidth = Math.max(2, levels[index] * width)
+            // Low frequencies at the bottom, like a rotated equaliser.
+            const y = height - (index + 1) * barHeight - index * gap
+            context2d.beginPath()
+            if (typeof context2d.roundRect === 'function') {
+              context2d.roundRect(0, y, barWidth, barHeight, barHeight / 2)
+            } else {
+              context2d.rect(0, y, barWidth, barHeight)
+            }
+            context2d.fill()
+          }
+        }
+
+        const tick = (stamp) => {
+          frame = window.requestAnimationFrame(tick)
+          if (stamp - lastPaint < SPECTRUM_MIN_FRAME_MS) return
+          lastPaint = stamp
+          try {
+            paint()
+          } catch {
+            // A failed frame must never stop the loop.
+          }
+        }
+        frame = window.requestAnimationFrame(tick)
+        return () => window.cancelAnimationFrame(frame)
+      }, [enabled, color, alpha, volume, heightPct])
+
+      if (!enabled) return null
+
+      return h('div', {
+        ref: stripRef,
+        role: 'presentation',
+        'aria-hidden': 'true',
+        style: {
+          position: 'fixed',
+          left: `${anchor}px`,
+          top: '50%',
+          transform: 'translateY(-50%)',
+          width: `${SPECTRUM_STRIP_WIDTH}px`,
+          // The cap is a share of the window height, so it scales with the
+          // window the same way the widget does.
+          height: `clamp(48px, ${heightPct}vh, 60vh)`,
+          opacity: 0,
+          pointerEvents: 'none',
+          userSelect: 'none',
+          zIndex: 44,
+          willChange: 'opacity',
+        },
+      }, h('canvas', {
+        ref: canvasRef,
+        width: 1,
+        height: 1,
+        style: {
+          display: 'block',
+          width: '100%',
+          height: '100%',
+        },
+      }))
+    }
+
     // ---- sidebar entry ----
 
     /** Open state of the MusicSeek dialog; not persisted. */
@@ -2072,6 +2337,15 @@ window.__ModuleLoader__.load({
         font: 'inherit',
       },
       range: { width: '160px', accentColor: 'var(--dsw-alias-brand-primary)' },
+      colorWell: {
+        width: '40px',
+        height: '26px',
+        padding: '2px',
+        border: '1px solid var(--dsw-alias-border-l1)',
+        borderRadius: '6px',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        cursor: 'pointer',
+      },
       button: {
         padding: '6px 12px',
         borderRadius: '6px',
@@ -2332,6 +2606,12 @@ window.__ModuleLoader__.load({
       const fadeMode = settings.fade && settings.fade.mode === 'cut' ? 'cut' : 'fade'
       const waitMode = settings.waitFade && settings.waitFade.mode === 'custom' ? 'custom' : 'follow'
       const widgetCfg = settings.widget !== null && settings.widget !== undefined ? settings.widget : FALLBACK_SETTINGS.widget
+      const spectrumCfg = settings.spectrum !== null && settings.spectrum !== undefined
+        ? settings.spectrum
+        : FALLBACK_SETTINGS.spectrum
+      const spectrumPct = clamp(Math.round(typeof spectrumCfg.maxHeightPct === 'number' ? spectrumCfg.maxHeightPct : 16), 2, 40)
+      const spectrumColor = typeof spectrumCfg.color === 'string' ? spectrumCfg.color : '#ffffff'
+      const spectrumOpacity = Math.round(clamp(typeof spectrumCfg.opacity === 'number' ? spectrumCfg.opacity : 0.7, 0, 1) * 100)
       const widgetVideoName = widgetCfg.video === 'custom'
         ? (widgetCfg.custom !== null && widgetCfg.custom !== undefined && typeof widgetCfg.custom.name === 'string'
           ? widgetCfg.custom.name
@@ -2902,6 +3182,85 @@ window.__ModuleLoader__.load({
           ),
         ),
 
+        h('div', { style: styles.sectionTitle }, t('spectrumSection')),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumEnabled')),
+            h('div', { style: styles.hint }, t('spectrumEnabledHint')),
+          ),
+          h(Switch, {
+            checked: spectrumCfg.enabled !== false,
+            label: t('spectrumEnabled'),
+            onChange: (next) => { commit({ spectrum: { enabled: next } }) },
+          }),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumHeight')),
+            h('div', { style: styles.hint }, t('spectrumHeightHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumHeight'),
+              min: 2,
+              max: 40,
+              step: 1,
+              value: spectrumPct,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { maxHeightPct: clamp(Math.round(Number(event.target.value)), 2, 40) } })
+              },
+            }),
+            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } },
+              `${spectrumPct}${t('percent')}`),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumColor')),
+            h('div', { style: styles.hint }, t('spectrumColorHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'color',
+              'aria-label': t('spectrumColor'),
+              value: spectrumColor,
+              style: styles.colorWell,
+              onChange: (event) => {
+                commit({ spectrum: { color: String(event.target.value).toLowerCase() } })
+              },
+            }),
+            h('span', { style: styles.muted }, spectrumColor.toUpperCase()),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumOpacity')),
+            h('div', { style: styles.hint }, t('spectrumOpacityHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumOpacity'),
+              min: 10,
+              max: 100,
+              step: 5,
+              value: spectrumOpacity,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { opacity: clamp(Number(event.target.value) / 100, 0.1, 1) } })
+              },
+            }),
+            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } },
+              `${spectrumOpacity}${t('percent')}`),
+          ),
+        ),
+
         h('div', { style: styles.footer },
           h('button', {
             type: 'button',
@@ -2968,6 +3327,11 @@ window.__ModuleLoader__.load({
           id: 'thinking-sound.widget',
           order: 25,
         }, WidgetLayer))
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'thinking-sound.spectrum',
+          order: 26,
+        }, SpectrumLayer))
         // The sidebar entry sits beside Settings; the dialog it opens lives in
         // the frame-wide overlay so it is not clipped by the column.
         ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({

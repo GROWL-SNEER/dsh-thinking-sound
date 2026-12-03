@@ -76,6 +76,13 @@ function defaultSettings() {
     // Whether the sidebar foot shows the plugin's entry beside Settings.
     sidebar: true,
     custom: null,
+    spectrum: {
+      enabled: true,
+      // Height cap as a share of the window height.
+      maxHeightPct: 16,
+      color: '#ffffff',
+      opacity: 0.7,
+    },
     widget: {
       enabled: true,
       // Percentage of the viewport's shorter side: the widget scales with the
@@ -99,6 +106,11 @@ function defaultSettings() {
 /** Widget size bounds, as a percentage of the viewport's shorter side. */
 const MIN_WIDGET_PCT = 2
 const MAX_WIDGET_PCT = 60
+/** The spectrum strip is capped in percent of the window height. */
+const MIN_SPECTRUM_PCT = 2
+const MAX_SPECTRUM_PCT = 40
+/** Only six-digit hex colours are stored; anything else falls back to default. */
+const COLOR_PATTERN = /^#[0-9a-f]{6}$/
 
 /**
  * Widget playback speed bounds.
@@ -120,6 +132,18 @@ function clampSpeed(value, fallback) {
   const number = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(number) || number <= 0) return fallback
   return Math.min(MAX_WIDGET_SPEED, Math.max(MIN_WIDGET_SPEED, Math.round(number * 100) / 100))
+}
+
+/**
+ * Keep a stored colour usable by the canvas.
+ * @param {unknown} value candidate `#rrggbb` string.
+ * @param {string} fallback the default colour.
+ * @returns {string} a six-digit lowercase hex colour.
+ */
+function normalizeColor(value, fallback) {
+  if (typeof value !== 'string') return fallback
+  const trimmed = value.trim().toLowerCase()
+  return COLOR_PATTERN.test(trimmed) ? trimmed : fallback
 }
 
 /**
@@ -176,6 +200,7 @@ function normalizeSettings(input, customClip, customWidget) {
   const waitFade = source.waitFade !== null && typeof source.waitFade === 'object' ? source.waitFade : {}
   const minPlay = source.minPlayMs !== null && typeof source.minPlayMs === 'object' ? source.minPlayMs : {}
   const widget = source.widget !== null && typeof source.widget === 'object' ? source.widget : {}
+  const spectrum = source.spectrum !== null && typeof source.spectrum === 'object' ? source.spectrum : {}
   const clip = source.clip === 'custom' && customClip !== null ? 'custom' : 'builtin'
   return {
     version: 2,
@@ -202,6 +227,13 @@ function normalizeSettings(input, customClip, customWidget) {
     pauseOnWaiting: typeof source.pauseOnWaiting === 'boolean' ? source.pauseOnWaiting : base.pauseOnWaiting,
     sidebar: typeof source.sidebar === 'boolean' ? source.sidebar : base.sidebar,
     custom: customClip,
+    spectrum: {
+      enabled: typeof spectrum.enabled === 'boolean' ? spectrum.enabled : base.spectrum.enabled,
+      maxHeightPct: clampNumber(spectrum.maxHeightPct, MIN_SPECTRUM_PCT, MAX_SPECTRUM_PCT, base.spectrum.maxHeightPct),
+      color: normalizeColor(spectrum.color, base.spectrum.color),
+      // Opacity is a fraction, so it must not be rounded to 0 or 1.
+      opacity: clampFraction(spectrum.opacity, base.spectrum.opacity),
+    },
     widget: {
       enabled: typeof widget.enabled === 'boolean' ? widget.enabled : base.widget.enabled,
       sizePct: clampNumber(widget.sizePct, MIN_WIDGET_PCT, MAX_WIDGET_PCT, base.widget.sizePct),
@@ -787,6 +819,8 @@ export function apply(ctx, config) {
         // A drag sends only the position, so the widget merges instead of
         // replacing the size, flips and video choice along with it.
         widget: { ...settings.widget, ...(patch.widget ?? {}) },
+        // Same for the spectrum: a colour change must not reset the height.
+        spectrum: { ...settings.spectrum, ...(patch.spectrum ?? {}) },
       }
       const clip = findCustomClip()
       const custom = clip === null ? null : customMeta(clip.ext, settings.custom?.name ?? 'uploaded clip', clip.size)
