@@ -1,10 +1,11 @@
 /**
- * The spectrum must bounce: peaks reach the top, ordinary passages fall to rest.
+ * The spectrum has to look right in three ways at once.
  *
- * Two questions, run against the shipped maths:
- *   1. Capability — a sweep across the band must lift every row (no dead bars).
- *   2. Bounce — under music, every row should travel a large part of its length,
- *      while the strip spends most of its time low instead of pinned at the top.
+ *   1. Mapping — every bar owns a distinct slice of the analyser. Rows that
+ *      share a bin move in lockstep, which reads as "several bars identical".
+ *   2. Capability — a sweep across the band must lift every row.
+ *   3. Bounce — under music, bars travel most of their length while the strip
+ *      still spends most of its time low instead of pinned at the top.
  */
 const BIN_COUNT = 128
 const USABLE_RATIO = 0.62
@@ -21,13 +22,26 @@ const MIN_SWING = 0.6
 const MAX_MEDIAN = 0.65
 const MIN_P90 = 0.85
 
-function ranges(rows) {
+/** Mirrors spectrumRanges(): log boundaries forced to be strictly increasing. */
+function ranges(barCount) {
   const usable = Math.max(8, Math.min(Math.floor(BIN_COUNT * USABLE_RATIO), USABLE_CAP))
+  const rows = Math.max(1, Math.min(barCount, usable))
+  const boundaries = []
+  for (let index = 0; index <= rows; index += 1) {
+    boundaries.push(Math.round(((index / rows) ** 1.6) * usable))
+  }
+  for (let index = 1; index <= rows; index += 1) {
+    if (boundaries[index] <= boundaries[index - 1]) boundaries[index] = boundaries[index - 1] + 1
+  }
+  if (boundaries[rows] > usable) {
+    boundaries[rows] = usable
+    for (let index = rows - 1; index >= 0; index -= 1) {
+      if (boundaries[index] >= boundaries[index + 1]) boundaries[index] = boundaries[index + 1] - 1
+    }
+  }
   const out = []
   for (let index = 0; index < rows; index += 1) {
-    const from = Math.floor(((index / rows) ** 1.6) * usable)
-    const to = Math.floor((((index + 1) / rows) ** 1.6) * usable)
-    out.push([Math.min(from, usable - 1), Math.max(from + 1, Math.min(to, usable))])
+    out.push([boundaries[index], boundaries[index + 1]])
   }
   return out
 }
@@ -56,8 +70,8 @@ function musicBins(frame) {
   return bins
 }
 
-function simulate(rows, frames, source, gain) {
-  const bands = ranges(rows)
+function simulate(bands, frames, source, gain) {
+  const rows = bands.length
   const levels = new Float32Array(rows)
   const holds = new Float32Array(rows)
   const low = new Float32Array(rows).fill(1)
@@ -102,18 +116,26 @@ function simulate(rows, frames, source, gain) {
 }
 
 let failures = 0
-for (const rows of [24, 34, 49, 64]) {
-  const sweep = simulate(rows, 600, sweepBins, 1)
-  const music = simulate(rows, 900, musicBins, 1)
-  const okay = sweep.capable === rows
+for (const wanted of [24, 34, 49, 64]) {
+  const bands = ranges(wanted)
+  const unique = new Set(bands.map((pair) => pair.join('-'))).size === bands.length
+  const empty = bands.filter(([from, to]) => to <= from).length
+  if (!unique || empty > 0 || bands.length !== wanted) {
+    failures += 1
+    console.log(`rows=${wanted}  mapped=${bands.length}  distinct=${unique}  empty=${empty}  FAIL (mapping)`)
+    continue
+  }
+  const sweep = simulate(bands, 600, sweepBins, 1)
+  const music = simulate(bands, 900, musicBins, 1)
+  const okay = sweep.capable === bands.length
     && music.averageSwing >= MIN_SWING
     && music.median <= MAX_MEDIAN
     && music.p90 >= MIN_P90
   if (!okay) failures += 1
   console.log(
-    `rows=${rows}  capable=${sweep.capable}/${rows} (weakest peak ${sweep.worstPeak.toFixed(2)})`
+    `rows=${bands.length}  capable=${sweep.capable}/${bands.length} (weakest peak ${sweep.worstPeak.toFixed(2)})`
     + `  swing=${music.averageSwing.toFixed(2)}  median=${music.median.toFixed(2)}`
-    + `  p90=${music.p90.toFixed(2)}  ${okay ? 'ok' : 'FAIL'}`,
+    + `  p90=${music.p90.toFixed(2)}  distinct=yes  ${okay ? 'ok' : 'FAIL'}`,
   )
 }
 

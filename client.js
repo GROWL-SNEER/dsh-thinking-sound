@@ -2146,18 +2146,33 @@ window.__ModuleLoader__.load({
      * @returns {Array<[number, number]>} inclusive-exclusive bin ranges per bar.
      */
     function spectrumRanges(barCount, binCount) {
-      // Never ask for more bins than the analyser reports, and never leave a row
-      // with an empty range: such a row would sit at its minimum forever.
+      // Never ask for more bins than the analyser reports.
       const reported = binCount === undefined ? SPECTRUM_USABLE_BINS : binCount
       const usable = Math.max(8, Math.min(
         Math.floor(reported * SPECTRUM_USABLE_RATIO),
         SPECTRUM_USABLE_BINS,
       ))
+      // One row per bin at most, so every bar owns a distinct slice.
+      const rows = Math.max(1, Math.min(barCount, usable))
+      // Round the log curve into bin boundaries, then force them to increase:
+      // without this the lowest rows all rounded onto the same bin and moved in
+      // lockstep.
+      const boundaries = []
+      for (let index = 0; index <= rows; index += 1) {
+        boundaries.push(Math.round(((index / rows) ** 1.6) * usable))
+      }
+      for (let index = 1; index <= rows; index += 1) {
+        if (boundaries[index] <= boundaries[index - 1]) boundaries[index] = boundaries[index - 1] + 1
+      }
+      if (boundaries[rows] > usable) {
+        boundaries[rows] = usable
+        for (let index = rows - 1; index >= 0; index -= 1) {
+          if (boundaries[index] >= boundaries[index + 1]) boundaries[index] = boundaries[index + 1] - 1
+        }
+      }
       const ranges = []
-      for (let index = 0; index < barCount; index += 1) {
-        const from = Math.floor(((index / barCount) ** 1.6) * usable)
-        const to = Math.floor((((index + 1) / barCount) ** 1.6) * usable)
-        ranges.push([Math.min(from, usable - 1), Math.max(from + 1, Math.min(to, usable))])
+      for (let index = 0; index < rows; index += 1) {
+        ranges.push([boundaries[index], boundaries[index + 1]])
       }
       return ranges
     }
@@ -2423,15 +2438,18 @@ window.__ModuleLoader__.load({
 
           // Rows are a setting, but a strip shorter than the row count cannot
           // hold them: cap by the pixel budget so bars never overlap.
-          const rows = clamp(
+          const requested = clamp(
             Math.round(barCount),
             MIN_SPECTRUM_BARS,
             Math.min(MAX_SPECTRUM_BARS, Math.max(MIN_SPECTRUM_BARS, Math.floor(height))),
           )
-          if (rows !== cachedBars) {
-            cachedBars = rows
-            cachedRanges = spectrumRanges(rows, bins.length)
+          if (requested !== cachedBars) {
+            cachedBars = requested
+            cachedRanges = spectrumRanges(requested, bins.length)
           }
+          // The mapper may hand back fewer rows than asked for (one row per bin
+          // at most), so everything below works off what it actually produced.
+          const rows = cachedRanges.length
 
           // A stopped clip drains the bars to their resting length rather than
           // freezing them. Once the drained frame is on screen there is nothing
