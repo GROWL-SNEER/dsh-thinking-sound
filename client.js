@@ -3674,6 +3674,15 @@ window.__ModuleLoader__.load({
         h('div', { style: styles.divider }),
         h('div', { style: styles.sectionTitle }, `=${t('widgetSection')}=`),
 
+        h('div', { style: styles.groupFooter },
+          h('button', {
+            type: 'button',
+            style: styles.button,
+            disabled: widgetCfg.enabled !== true,
+            onClick: () => { widgetPreview.set(!widgetPreviewOn) },
+          }, widgetPreviewOn ? t('widgetPreviewOff') : t('widgetPreview')),
+        ),
+
         h('div', { style: styles.row },
           h('div', null,
             h('div', { style: styles.label }, t('widgetEnabled')),
@@ -4012,17 +4021,18 @@ window.__ModuleLoader__.load({
           ),
         ),
 
+
+        h('div', { style: styles.divider }),
+        h('div', { style: styles.sectionTitle }, `=${t('spectrumSection')}=`),
+
         h('div', { style: styles.groupFooter },
           h('button', {
             type: 'button',
             style: styles.button,
-            disabled: widgetCfg.enabled !== true,
-            onClick: () => { widgetPreview.set(!widgetPreviewOn) },
-          }, widgetPreviewOn ? t('widgetPreviewOff') : t('widgetPreview')),
+            disabled: spectrumCfg.enabled === false,
+            onClick: () => { spectrumPreview.set(!spectrumPreviewOn) },
+          }, spectrumPreviewOn ? t('spectrumPreviewOff') : t('spectrumPreview')),
         ),
-
-        h('div', { style: styles.divider }),
-        h('div', { style: styles.sectionTitle }, `=${t('spectrumSection')}=`),
 
         h('div', { style: styles.row },
           h('div', null,
@@ -4460,14 +4470,6 @@ window.__ModuleLoader__.load({
           }),
         ),
 
-        h('div', { style: styles.groupFooter },
-          h('button', {
-            type: 'button',
-            style: styles.button,
-            disabled: spectrumCfg.enabled === false,
-            onClick: () => { spectrumPreview.set(!spectrumPreviewOn) },
-          }, spectrumPreviewOn ? t('spectrumPreviewOff') : t('spectrumPreview')),
-        ),
 
         h('div', { style: styles.divider }),
         h('div', { style: styles.footer },
