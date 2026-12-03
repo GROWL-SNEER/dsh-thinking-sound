@@ -90,8 +90,18 @@ function defaultSettings() {
       opacity: 0.7,
       // Off by default: the strip stays put and drains when nothing plays.
       followAudio: false,
-      // Off by default: no fade towards the far end.
+      // Fade the far end of the strip (the old "gradient" option).
+      softEnd: false,
+      // Two-colour gradient along the strip, off by default.
       gradient: false,
+      gradientDirection: 'down',
+      gradientFrom: '#ffffff',
+      gradientTo: '#8ab4ff',
+      // Bar shape: a solid bar, or the same bar cut into steps.
+      barStyle: 'bar',
+      radiusHead: 3,
+      radiusTail: 3,
+      steps: 3,
     },
     widget: {
       enabled: true,
@@ -109,6 +119,10 @@ function defaultSettings() {
       keyed: true,
       video: 'builtin',
       custom: null,
+      // Follow the composer's top edge instead of the free position.
+      snapToComposer: false,
+      snapOffsetX: 0,
+      snapOffsetY: 0,
     },
   }
 }
@@ -124,11 +138,21 @@ const MIN_SPECTRUM_BARS = 6
 const MAX_SPECTRUM_BARS = 64
 const MIN_SPECTRUM_BAR_LENGTH = 1
 const MAX_SPECTRUM_BAR_LENGTH = 25
+/** Corner radii, step count and vertical/horizontal nudges. */
+const MIN_SPECTRUM_RADIUS = 0
+const MAX_SPECTRUM_RADIUS = 24
+const MIN_SPECTRUM_STEPS = 2
+const MAX_SPECTRUM_STEPS = 10
 /** Nudge from the sidebar edge, in CSS pixels. */
 const MIN_SPECTRUM_OFFSET = -200
 const MAX_SPECTRUM_OFFSET = 400
 const MIN_SPECTRUM_OFFSET_Y = -400
 const MAX_SPECTRUM_OFFSET_Y = 400
+/** Composer snap offsets, in CSS pixels. */
+const MIN_SNAP_OFFSET = -600
+const MAX_SNAP_OFFSET = 600
+/** How the gradient runs across the strip. */
+const GRADIENT_DIRECTIONS = ['down', 'up', 'middle']
 /** Only six-digit hex colours are stored; anything else falls back to default. */
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/
 
@@ -259,7 +283,17 @@ function normalizeSettings(input, customClip, customWidget) {
       // Opacity is a fraction, so it must not be rounded to 0 or 1.
       opacity: clampFraction(spectrum.opacity, base.spectrum.opacity),
       followAudio: spectrum.followAudio === true,
+      softEnd: spectrum.softEnd === true,
       gradient: spectrum.gradient === true,
+      gradientDirection: GRADIENT_DIRECTIONS.includes(spectrum.gradientDirection)
+        ? spectrum.gradientDirection
+        : base.spectrum.gradientDirection,
+      gradientFrom: normalizeColor(spectrum.gradientFrom, base.spectrum.gradientFrom),
+      gradientTo: normalizeColor(spectrum.gradientTo, base.spectrum.gradientTo),
+      barStyle: spectrum.barStyle === 'step' ? 'step' : 'bar',
+      radiusHead: clampNumber(spectrum.radiusHead, MIN_SPECTRUM_RADIUS, MAX_SPECTRUM_RADIUS, base.spectrum.radiusHead),
+      radiusTail: clampNumber(spectrum.radiusTail, MIN_SPECTRUM_RADIUS, MAX_SPECTRUM_RADIUS, base.spectrum.radiusTail),
+      steps: clampNumber(spectrum.steps, MIN_SPECTRUM_STEPS, MAX_SPECTRUM_STEPS, base.spectrum.steps),
     },
     widget: {
       enabled: typeof widget.enabled === 'boolean' ? widget.enabled : base.widget.enabled,
@@ -273,6 +307,9 @@ function normalizeSettings(input, customClip, customWidget) {
       keyed: widget.keyed !== false,
       video: widget.video === 'custom' && customWidget !== null ? 'custom' : 'builtin',
       custom: customWidget,
+      snapToComposer: widget.snapToComposer === true,
+      snapOffsetX: clampNumber(widget.snapOffsetX, MIN_SNAP_OFFSET, MAX_SNAP_OFFSET, base.widget.snapOffsetX),
+      snapOffsetY: clampNumber(widget.snapOffsetY, MIN_SNAP_OFFSET, MAX_SNAP_OFFSET, base.widget.snapOffsetY),
     },
   }
 }

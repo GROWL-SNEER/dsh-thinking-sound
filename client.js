@@ -49,8 +49,29 @@ window.__ModuleLoader__.load({
       spectrumBarsHint: 'How many bars the strip holds; more rows fill the column more densely.',
       spectrumBarWidth: 'Bar length',
       spectrumBarWidthHint: 'How far a bar may grow, as a share of the window width.',
-      spectrumGradient: 'Fade towards the top',
-      spectrumGradientHint: 'Softens the far end of the strip instead of ending it with a hard line.',
+      spectrumSoftEnd: 'Fade towards the far end',
+      spectrumSoftEndHint: 'Softens the far end of the strip instead of ending it with a hard line.',
+      spectrumGradient: 'Colour gradient',
+      spectrumGradientHint: 'Blend two colours along the strip.',
+      spectrumGradientDirection: 'Gradient direction',
+      spectrumGradientDirectionHint: 'Where the two colours meet.',
+      spectrumGradientDown: 'Top to bottom',
+      spectrumGradientUp: 'Bottom to top',
+      spectrumGradientMiddle: 'Edges to middle',
+      spectrumGradientColors: 'Gradient colours',
+      spectrumGradientColorsHint: 'The colour at each end of the gradient.',
+      spectrumGradientFrom: 'First colour',
+      spectrumGradientTo: 'Second colour',
+      spectrumBarStyle: 'Bar shape',
+      spectrumBarStyleHint: 'Solid bars, or the same bars cut into steps.',
+      spectrumBarStyleBar: 'Solid',
+      spectrumBarStyleStep: 'Stepped',
+      spectrumRadiusHead: 'Head corner radius',
+      spectrumRadiusHeadHint: 'Rounding at the growing end of a bar.',
+      spectrumRadiusTail: 'Tail corner radius',
+      spectrumRadiusTailHint: 'Rounding at the end that sits against the sidebar.',
+      spectrumSteps: 'Step count',
+      spectrumStepsHint: 'How many pieces a stepped bar is cut into.',
       spectrumFollow: 'Fade with the audio',
       spectrumFollowHint: 'When off, the strip stays visible and drains to rest while nothing plays.',
       spectrumPreview: 'Preview spectrum',
@@ -109,6 +130,12 @@ window.__ModuleLoader__.load({
       widgetKeyedHint: 'Uses the clip corner colour as transparent; turn off to show it as recorded.',
       widgetFlipH: 'Flip horizontally',
       widgetFlipV: 'Flip vertically',
+      widgetSnap: 'Snap to the composer',
+      widgetSnapHint: 'Keep the widget just above the input box instead of at a free position.',
+      widgetSnapX: 'Snap offset right',
+      widgetSnapXHint: 'Shift right from the input box’s left edge.',
+      widgetSnapY: 'Snap offset up',
+      widgetSnapYHint: 'Raise the widget above the input box; negative values tuck it down.',
       widgetSpeed: 'Playback speed',
       widgetSpeedHint: 'How fast the widget clip plays; the audio is unaffected.',
       widgetPreview: 'Preview widget',
@@ -149,8 +176,29 @@ window.__ModuleLoader__.load({
       spectrumBarsHint: '频谱包含多少根柱子；越多越密，可铺满左侧。',
       spectrumBarWidth: '柱体长度',
       spectrumBarWidthHint: '满幅时一根柱子能伸出的最大长度，按窗口宽度的百分比。',
-      spectrumGradient: '顶部渐隐',
-      spectrumGradientHint: '让频谱的远端柔和收尾，而不是一条硬边。',
+      spectrumSoftEnd: '远端渐隐',
+      spectrumSoftEndHint: '让频谱的远端柔和收尾，而不是一条硬边。',
+      spectrumGradient: '颜色渐变',
+      spectrumGradientHint: '沿频谱方向混合两种颜色。',
+      spectrumGradientDirection: '渐变方向',
+      spectrumGradientDirectionHint: '两种颜色在哪里交汇。',
+      spectrumGradientDown: '由上至下',
+      spectrumGradientUp: '由下至上',
+      spectrumGradientMiddle: '由上下至中间',
+      spectrumGradientColors: '渐变颜色',
+      spectrumGradientColorsHint: '渐变两端的颜色。',
+      spectrumGradientFrom: '第一种颜色',
+      spectrumGradientTo: '第二种颜色',
+      spectrumBarStyle: '柱体样式',
+      spectrumBarStyleHint: '整根柱子，或切成若干段。',
+      spectrumBarStyleBar: '直柱',
+      spectrumBarStyleStep: '阶梯',
+      spectrumRadiusHead: '头部圆角',
+      spectrumRadiusHeadHint: '柱体伸出那一端的圆角。',
+      spectrumRadiusTail: '尾部圆角',
+      spectrumRadiusTailHint: '贴靠侧栏那一端的圆角。',
+      spectrumSteps: '分段数量',
+      spectrumStepsHint: '阶梯样式中一根柱子被切成几段。',
       spectrumFollow: '跟随音频渐入渐出',
       spectrumFollowHint: '关闭时频谱常驻，音频不播放时回落到最低。',
       spectrumPreview: '预览频谱',
@@ -209,6 +257,12 @@ window.__ModuleLoader__.load({
       widgetKeyedHint: '按视频四角的背景色抠成透明；关闭则按原样显示。',
       widgetFlipH: '左右翻转',
       widgetFlipV: '上下翻转',
+      widgetSnap: '吸附输入框',
+      widgetSnapHint: '让挂件底边贴着输入框上沿，而不是停在自由位置。',
+      widgetSnapX: '吸附左右偏移',
+      widgetSnapXHint: '以输入框左边缘为基准向右偏移。',
+      widgetSnapY: '吸附上下偏移',
+      widgetSnapYHint: '正值把挂件抬离输入框，负值向下压。',
       widgetSpeed: '播放速度',
       widgetSpeedHint: '挂件视频的播放速度；不影响背景音频。',
       widgetPreview: '预览挂件',
@@ -274,7 +328,15 @@ window.__ModuleLoader__.load({
         color: '#ffffff',
         opacity: 0.7,
         followAudio: false,
+        softEnd: false,
         gradient: false,
+        gradientDirection: 'down',
+        gradientFrom: '#ffffff',
+        gradientTo: '#8ab4ff',
+        barStyle: 'bar',
+        radiusHead: 3,
+        radiusTail: 3,
+        steps: 3,
       },
       widget: {
         enabled: true,
@@ -288,6 +350,9 @@ window.__ModuleLoader__.load({
         keyed: true,
         video: 'builtin',
         custom: null,
+        snapToComposer: false,
+        snapOffsetX: 0,
+        snapOffsetY: 0,
       },
     }
 
@@ -1613,10 +1678,14 @@ window.__ModuleLoader__.load({
       const videoTag = widget !== null && widget.custom !== null && widget.custom !== undefined
         ? `${widget.custom.savedAt}:${widget.custom.size}`
         : 'builtin'
+      const snapEnabled = widget !== null && widget.snapToComposer === true
+      const snapOffsetX = clamp(Math.round(widget === null ? 0 : widget.snapOffsetX), -600, 600)
+      const snapOffsetY = clamp(Math.round(widget === null ? 0 : widget.snapOffsetY), -600, 600)
 
       const [measuredAspect, setMeasuredAspect] = useState(null)
       const [dragPos, setDragPos] = useState(null)
       const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 })
+      const [snapBox, setSnapBox] = useState(null)
       const dragRef = useRef(null)
       const dragPosRef = useRef(null)
       const wrapRef = useRef(null)
@@ -1842,24 +1911,67 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // Composer snap: ride the input box's top edge, re-measured on resize and
+      // scroll because the composer moves with the conversation.
+      useEffect(() => {
+        if (!enabled || !snapEnabled) {
+          setSnapBox(null)
+          return undefined
+        }
+        const measure = () => {
+          let seat = null
+          try {
+            seat = document.querySelector('[data-composer-seat]')
+          } catch {
+            seat = null
+          }
+          if (seat === null) {
+            setSnapBox(null)
+            return
+          }
+          const rect = seat.getBoundingClientRect()
+          const next = {
+            left: Math.round(rect.left + snapOffsetX),
+            bottom: Math.round(window.innerHeight - (rect.top + snapOffsetY)),
+          }
+          setSnapBox((previous) => (previous !== null
+            && previous.left === next.left
+            && previous.bottom === next.bottom ? previous : next))
+        }
+        measure()
+        window.addEventListener('resize', measure)
+        window.addEventListener('scroll', measure, true)
+        const timer = window.setInterval(measure, 1000)
+        return () => {
+          window.removeEventListener('resize', measure)
+          window.removeEventListener('scroll', measure, true)
+          window.clearInterval(timer)
+        }
+      }, [enabled, snapEnabled, snapOffsetX, snapOffsetY])
+
       if (!enabled) return null
+
+      // Snapped to the composer: the bottom edge rides the input box's top edge,
+      // so the widget never overlaps the place the user types.
+      const snapStyle = snapBox === null
+        ? { left: leftExpr, top: topExpr }
+        : { left: `${snapBox.left}px`, bottom: `${snapBox.bottom}px`, top: 'auto' }
 
       return h('div', {
         ref: wrapRef,
         role: 'presentation',
-        onPointerDown: pointerDown,
-        onPointerMove: pointerMove,
-        onPointerUp: pointerUp,
-        onPointerCancel: pointerUp,
+        onPointerDown: snapBox === null ? pointerDown : undefined,
+        onPointerMove: snapBox === null ? pointerMove : undefined,
+        onPointerUp: snapBox === null ? pointerUp : undefined,
+        onPointerCancel: snapBox === null ? pointerUp : undefined,
         style: {
           position: 'fixed',
-          left: leftExpr,
-          top: topExpr,
+          ...snapStyle,
           width: widthExpr,
           height: sizeExpr,
           opacity: 0,
           pointerEvents: 'none',
-          cursor: 'grab',
+          cursor: snapBox === null ? 'grab' : 'default',
           touchAction: 'none',
           userSelect: 'none',
           zIndex: 45,
@@ -2026,7 +2138,17 @@ window.__ModuleLoader__.load({
       const heightPct = clamp(Math.round(typeof cfg.maxHeightPct === 'number' ? cfg.maxHeightPct : fallback.maxHeightPct), 5, 100)
       const barCount = clamp(Math.round(typeof cfg.bars === 'number' ? cfg.bars : fallback.bars), 6, 64)
       const barLengthPct = clamp(Math.round(typeof cfg.barLengthPct === 'number' ? cfg.barLengthPct : fallback.barLengthPct), 1, 25)
+      const softEnd = cfg.softEnd === true
       const gradient = cfg.gradient === true
+      const gradientDirection = cfg.gradientDirection === 'up' || cfg.gradientDirection === 'middle'
+        ? cfg.gradientDirection
+        : 'down'
+      const gradientFrom = typeof cfg.gradientFrom === 'string' ? cfg.gradientFrom : '#ffffff'
+      const gradientTo = typeof cfg.gradientTo === 'string' ? cfg.gradientTo : '#8ab4ff'
+      const barStyle = cfg.barStyle === 'step' ? 'step' : 'bar'
+      const radiusHead = clamp(Math.round(typeof cfg.radiusHead === 'number' ? cfg.radiusHead : 3), 0, 24)
+      const radiusTail = clamp(Math.round(typeof cfg.radiusTail === 'number' ? cfg.radiusTail : 3), 0, 24)
+      const steps = clamp(Math.round(typeof cfg.steps === 'number' ? cfg.steps : 3), 2, 10)
       const offsetPx = clamp(Math.round(typeof cfg.offsetPx === 'number' ? cfg.offsetPx : 0), -200, 400)
       const offsetYPx = clamp(Math.round(typeof cfg.offsetYPx === 'number' ? cfg.offsetYPx : 0), -400, 400)
       const color = typeof cfg.color === 'string' ? cfg.color : fallback.color
@@ -2175,10 +2297,32 @@ window.__ModuleLoader__.load({
           const slot = height / rows
           const barHeight = Math.max(1, Math.min(slot * 0.72, slot - 1))
           const inset = Math.max(0, (slot - barHeight) / 2)
-          // A small radius keeps the left end square enough to sit flush against
-          // the sidebar instead of curving away from it.
-          const radius = Math.min(3 * dpr, barHeight / 2)
-          context2d.fillStyle = color
+
+          // A flat colour, or a two-stop gradient running along the strip.
+          let fill = color
+          if (gradient) {
+            const upwards = gradientDirection === 'up'
+            const stops = upwards
+              ? context2d.createLinearGradient(0, height, 0, 0)
+              : context2d.createLinearGradient(0, 0, 0, height)
+            if (gradientDirection === 'middle') {
+              stops.addColorStop(0, gradientFrom)
+              stops.addColorStop(0.5, gradientTo)
+              stops.addColorStop(1, gradientFrom)
+            } else {
+              stops.addColorStop(0, gradientFrom)
+              stops.addColorStop(1, gradientTo)
+            }
+            fill = stops
+          }
+          context2d.fillStyle = fill
+
+          // The head is the growing end (right), the tail sits at the sidebar.
+          const headRadius = Math.min(radiusHead * dpr, barHeight / 2)
+          const tailRadius = Math.min(radiusTail * dpr, barHeight / 2)
+          const barRadius = [tailRadius, headRadius, headRadius, tailRadius]
+          const segmentGap = Math.max(1, Math.round(1.5 * dpr))
+
           for (let index = 0; index < rows; index += 1) {
             let target = 0
             if (playing && previewOn) {
@@ -2201,9 +2345,34 @@ window.__ModuleLoader__.load({
             const length = Math.max(2, levels[index] * width)
             // Low frequencies at the bottom, like a rotated equaliser.
             const y = height - (index + 1) * slot + inset
+
+            if (barStyle === 'step') {
+              // The same bar cut into equal segments that fill from the tail.
+              const each = (length - segmentGap * (steps - 1)) / steps
+              if (each >= 1) {
+                const segmentRadius = Math.min(headRadius, each / 2)
+                for (let segment = 0; segment < steps; segment += 1) {
+                  const x = segment * (each + segmentGap)
+                  context2d.beginPath()
+                  if (typeof context2d.roundRect === 'function') {
+                    context2d.roundRect(x, y, each, barHeight, segmentRadius)
+                  } else {
+                    context2d.rect(x, y, each, barHeight)
+                  }
+                  context2d.fill()
+                }
+                continue
+              }
+            }
+
             context2d.beginPath()
             if (typeof context2d.roundRect === 'function') {
-              context2d.roundRect(0, y, length, barHeight, radius)
+              try {
+                // Per-corner radii: [topLeft, topRight, bottomRight, bottomLeft].
+                context2d.roundRect(0, y, length, barHeight, barRadius)
+              } catch {
+                context2d.rect(0, y, length, barHeight)
+              }
             } else {
               context2d.rect(0, y, length, barHeight)
             }
@@ -2224,7 +2393,8 @@ window.__ModuleLoader__.load({
         }
         frame = window.requestAnimationFrame(tick)
         return () => window.cancelAnimationFrame(frame)
-      }, [visible, color, alpha, volume, heightPct, previewOn, following, barCount, barLengthPct, gradient])
+      }, [visible, color, alpha, volume, heightPct, previewOn, following, barCount, barLengthPct,
+        gradient, gradientDirection, gradientFrom, gradientTo, barStyle, radiusHead, radiusTail, steps])
 
       if (!visible) return null
 
@@ -2242,8 +2412,8 @@ window.__ModuleLoader__.load({
           // never reach into the header or the composer.
           height: `${stripHeight}px`,
           // Optional softening of the far end; off by default.
-          maskImage: gradient ? 'linear-gradient(to top, #000 62%, transparent 100%)' : undefined,
-          WebkitMaskImage: gradient ? 'linear-gradient(to top, #000 62%, transparent 100%)' : undefined,
+          maskImage: softEnd ? 'linear-gradient(to top, #000 62%, transparent 100%)' : undefined,
+          WebkitMaskImage: softEnd ? 'linear-gradient(to top, #000 62%, transparent 100%)' : undefined,
           opacity: 0,
           pointerEvents: 'none',
           userSelect: 'none',
@@ -2940,7 +3110,18 @@ window.__ModuleLoader__.load({
       const spectrumBars = clamp(Math.round(typeof spectrumCfg.bars === 'number' ? spectrumCfg.bars : 34), 6, 64)
       const spectrumBarLength = clamp(Math.round(typeof spectrumCfg.barLengthPct === 'number' ? spectrumCfg.barLengthPct : 4), 1, 25)
       const spectrumOffset = clamp(Math.round(typeof spectrumCfg.offsetPx === 'number' ? spectrumCfg.offsetPx : 0), -200, 400)
+      const widgetSnapX = clamp(Math.round(typeof widgetCfg.snapOffsetX === 'number' ? widgetCfg.snapOffsetX : 0), -600, 600)
+      const widgetSnapY = clamp(Math.round(typeof widgetCfg.snapOffsetY === 'number' ? widgetCfg.snapOffsetY : 0), -600, 600)
       const spectrumOffsetY = clamp(Math.round(typeof spectrumCfg.offsetYPx === 'number' ? spectrumCfg.offsetYPx : 0), -400, 400)
+      const spectrumGradientDirection = spectrumCfg.gradientDirection === 'up' || spectrumCfg.gradientDirection === 'middle'
+        ? spectrumCfg.gradientDirection
+        : 'down'
+      const spectrumGradientFrom = typeof spectrumCfg.gradientFrom === 'string' ? spectrumCfg.gradientFrom : '#ffffff'
+      const spectrumGradientTo = typeof spectrumCfg.gradientTo === 'string' ? spectrumCfg.gradientTo : '#8ab4ff'
+      const spectrumBarStyle = spectrumCfg.barStyle === 'step' ? 'step' : 'bar'
+      const spectrumRadiusHead = clamp(Math.round(typeof spectrumCfg.radiusHead === 'number' ? spectrumCfg.radiusHead : 3), 0, 24)
+      const spectrumRadiusTail = clamp(Math.round(typeof spectrumCfg.radiusTail === 'number' ? spectrumCfg.radiusTail : 3), 0, 24)
+      const spectrumSteps = clamp(Math.round(typeof spectrumCfg.steps === 'number' ? spectrumCfg.steps : 3), 2, 10)
       const spectrumColor = typeof spectrumCfg.color === 'string' ? spectrumCfg.color : '#ffffff'
       const spectrumOpacity = Math.round(clamp(typeof spectrumCfg.opacity === 'number' ? spectrumCfg.opacity : 0.7, 0, 1) * 100)
       const widgetVideoName = widgetCfg.video === 'custom'
@@ -3112,7 +3293,7 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: styles.divider }),
-        h('div', { style: styles.sectionTitle }, `||-${t('generalSection')}-||`),
+        h('div', { style: styles.sectionTitle }, `=${t('generalSection')}=`),
 
         h('div', { style: styles.row },
           h('div', null,
@@ -3347,7 +3528,7 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: styles.divider }),
-        h('div', { style: styles.sectionTitle }, `||-${t('widgetSection')}-||`),
+        h('div', { style: styles.sectionTitle }, `=${t('widgetSection')}=`),
 
         h('div', { style: styles.row },
           h('div', null,
@@ -3378,7 +3559,26 @@ window.__ModuleLoader__.load({
               step: 1,
               value: widgetSizePct(widgetCfg),
               style: styles.range,
-              onChange: (event) => { commit({ widget: { sizePct: clamp(Number(event.target.value), 2, 60) } }) },
+              onChange: (event) => {
+                // Keep the bottom-left corner put: growing a centre-anchored box
+                // moves every edge, which read as "the position changed".
+                const next = clamp(Number(event.target.value), 2, 60)
+                const previous = widgetSizePct(widgetCfg)
+                if (next === previous) return
+                const px = (pct) => clamp((Math.min(positionViewport.w, positionViewport.h) * pct) / 100, 48, 1200)
+                const oldHeight = px(previous)
+                const newHeight = px(next)
+                const aspect = widgetCfg.aspect === undefined ? 1 : clamp(widgetCfg.aspect, 0.2, 5)
+                const dx = ((newHeight - oldHeight) * aspect) / 2 / Math.max(1, positionViewport.w)
+                const dy = -((newHeight - oldHeight) / 2) / Math.max(1, positionViewport.h)
+                commit({
+                  widget: {
+                    sizePct: next,
+                    x: clamp(widgetCfg.x + dx, 0, 1),
+                    y: clamp(widgetCfg.y + dy, 0, 1),
+                  },
+                })
+              },
             }),
             h(NumberField, {
               value: widgetSizePct(widgetCfg),
@@ -3562,6 +3762,82 @@ window.__ModuleLoader__.load({
           ),
         ),
 
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('widgetSnap')),
+            h('div', { style: styles.hint }, t('widgetSnapHint')),
+          ),
+          h(Switch, {
+            checked: widgetCfg.snapToComposer === true,
+            label: t('widgetSnap'),
+            onChange: (next) => { commit({ widget: { snapToComposer: next } }) },
+          }),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('widgetSnapX')),
+            h('div', { style: styles.hint }, t('widgetSnapXHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('widgetSnapX'),
+              min: -600,
+              max: 600,
+              step: 1,
+              value: widgetSnapX,
+              disabled: widgetCfg.snapToComposer !== true,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ widget: { snapOffsetX: clamp(Math.round(Number(event.target.value)), -600, 600) } })
+              },
+            }),
+            h(NumberField, {
+              value: widgetSnapX,
+              min: -600,
+              max: 600,
+              width: '52px',
+              suffix: 'px',
+              disabled: widgetCfg.snapToComposer !== true,
+              label: t('widgetSnapX'),
+              onCommit: (next) => { commit({ widget: { snapOffsetX: next } }) },
+            }),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('widgetSnapY')),
+            h('div', { style: styles.hint }, t('widgetSnapYHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('widgetSnapY'),
+              min: -600,
+              max: 600,
+              step: 1,
+              value: widgetSnapY,
+              disabled: widgetCfg.snapToComposer !== true,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ widget: { snapOffsetY: clamp(Math.round(Number(event.target.value)), -600, 600) } })
+              },
+            }),
+            h(NumberField, {
+              value: widgetSnapY,
+              min: -600,
+              max: 600,
+              width: '52px',
+              suffix: 'px',
+              disabled: widgetCfg.snapToComposer !== true,
+              label: t('widgetSnapY'),
+              onCommit: (next) => { commit({ widget: { snapOffsetY: next } }) },
+            }),
+          ),
+        ),
+
         h('div', { style: styles.groupFooter },
           h('button', {
             type: 'button',
@@ -3572,7 +3848,7 @@ window.__ModuleLoader__.load({
         ),
 
         h('div', { style: styles.divider }),
-        h('div', { style: styles.sectionTitle }, `||-${t('spectrumSection')}-||`),
+        h('div', { style: styles.sectionTitle }, `=${t('spectrumSection')}=`),
 
         h('div', { style: styles.row },
           h('div', null,
@@ -3790,6 +4066,18 @@ window.__ModuleLoader__.load({
 
         h('div', { style: styles.row },
           h('div', null,
+            h('div', { style: styles.label }, t('spectrumSoftEnd')),
+            h('div', { style: styles.hint }, t('spectrumSoftEndHint')),
+          ),
+          h(Switch, {
+            checked: spectrumCfg.softEnd === true,
+            label: t('spectrumSoftEnd'),
+            onChange: (next) => { commit({ spectrum: { softEnd: next } }) },
+          }),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
             h('div', { style: styles.label }, t('spectrumGradient')),
             h('div', { style: styles.hint }, t('spectrumGradientHint')),
           ),
@@ -3798,6 +4086,161 @@ window.__ModuleLoader__.load({
             label: t('spectrumGradient'),
             onChange: (next) => { commit({ spectrum: { gradient: next } }) },
           }),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumGradientDirection')),
+            h('div', { style: styles.hint }, t('spectrumGradientDirectionHint')),
+          ),
+          h(Segmented, {
+            value: spectrumGradientDirection,
+            disabled: spectrumCfg.gradient !== true,
+            label: t('spectrumGradientDirection'),
+            options: [
+              { value: 'down', label: t('spectrumGradientDown') },
+              { value: 'up', label: t('spectrumGradientUp') },
+              { value: 'middle', label: t('spectrumGradientMiddle') },
+            ],
+            onChange: (next) => { commit({ spectrum: { gradientDirection: next } }) },
+          }),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumGradientColors')),
+            h('div', { style: styles.hint }, t('spectrumGradientColorsHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'color',
+              'aria-label': t('spectrumGradientFrom'),
+              value: spectrumGradientFrom,
+              disabled: spectrumCfg.gradient !== true,
+              style: styles.colorWell,
+              onChange: (event) => {
+                commit({ spectrum: { gradientFrom: String(event.target.value).toLowerCase() } })
+              },
+            }),
+            h('span', { style: styles.muted }, '→'),
+            h('input', {
+              type: 'color',
+              'aria-label': t('spectrumGradientTo'),
+              value: spectrumGradientTo,
+              disabled: spectrumCfg.gradient !== true,
+              style: styles.colorWell,
+              onChange: (event) => {
+                commit({ spectrum: { gradientTo: String(event.target.value).toLowerCase() } })
+              },
+            }),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumBarStyle')),
+            h('div', { style: styles.hint }, t('spectrumBarStyleHint')),
+          ),
+          h(Segmented, {
+            value: spectrumBarStyle,
+            label: t('spectrumBarStyle'),
+            options: [
+              { value: 'bar', label: t('spectrumBarStyleBar') },
+              { value: 'step', label: t('spectrumBarStyleStep') },
+            ],
+            onChange: (next) => { commit({ spectrum: { barStyle: next } }) },
+          }),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumRadiusHead')),
+            h('div', { style: styles.hint }, t('spectrumRadiusHeadHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumRadiusHead'),
+              min: 0,
+              max: 24,
+              step: 1,
+              value: spectrumRadiusHead,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { radiusHead: clamp(Math.round(Number(event.target.value)), 0, 24) } })
+              },
+            }),
+            h(NumberField, {
+              value: spectrumRadiusHead,
+              min: 0,
+              max: 24,
+              width: '44px',
+              suffix: 'px',
+              label: t('spectrumRadiusHead'),
+              onCommit: (next) => { commit({ spectrum: { radiusHead: next } }) },
+            }),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumRadiusTail')),
+            h('div', { style: styles.hint }, t('spectrumRadiusTailHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumRadiusTail'),
+              min: 0,
+              max: 24,
+              step: 1,
+              value: spectrumRadiusTail,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { radiusTail: clamp(Math.round(Number(event.target.value)), 0, 24) } })
+              },
+            }),
+            h(NumberField, {
+              value: spectrumRadiusTail,
+              min: 0,
+              max: 24,
+              width: '44px',
+              suffix: 'px',
+              label: t('spectrumRadiusTail'),
+              onCommit: (next) => { commit({ spectrum: { radiusTail: next } }) },
+            }),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumSteps')),
+            h('div', { style: styles.hint }, t('spectrumStepsHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumSteps'),
+              min: 2,
+              max: 10,
+              step: 1,
+              value: spectrumSteps,
+              disabled: spectrumBarStyle !== 'step',
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { steps: clamp(Math.round(Number(event.target.value)), 2, 10) } })
+              },
+            }),
+            h(NumberField, {
+              value: spectrumSteps,
+              min: 2,
+              max: 10,
+              width: '44px',
+              disabled: spectrumBarStyle !== 'step',
+              label: t('spectrumSteps'),
+              onCommit: (next) => { commit({ spectrum: { steps: next } }) },
+            }),
+          ),
         ),
 
         h('div', { style: styles.row },

@@ -249,6 +249,31 @@ settings = json(await call(routes, '/settings', request('POST', { 'content-type'
 check('spectrum rows clamp to 64', settings.spectrum.bars === 64, String(settings.spectrum.bars))
 check('spectrum bar length clamps to 1%', settings.spectrum.barLengthPct === 1, String(settings.spectrum.barLengthPct))
 check('the gradient can be turned on', settings.spectrum.gradient === true)
+check('the gradient direction is stored', settings.spectrum.gradientDirection === 'down', settings.spectrum.gradientDirection)
+check('the gradient colours default to the shipped pair',
+  settings.spectrum.gradientFrom === '#ffffff' && settings.spectrum.gradientTo === '#8ab4ff',
+  `${settings.spectrum.gradientFrom} -> ${settings.spectrum.gradientTo}`)
+check('the bars are solid by default', settings.spectrum.barStyle === 'bar', settings.spectrum.barStyle)
+check('both corner radii default to 3px',
+  settings.spectrum.radiusHead === 3 && settings.spectrum.radiusTail === 3,
+  `${settings.spectrum.radiusHead}/${settings.spectrum.radiusTail}`)
+check('the step count defaults to 3', settings.spectrum.steps === 3, String(settings.spectrum.steps))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
+  spectrum: { barStyle: 'step', radiusHead: 99, radiusTail: -5, steps: 99, gradientDirection: 'sideways' },
+})))))
+check('the bar style can be stepped', settings.spectrum.barStyle === 'step', settings.spectrum.barStyle)
+check('the head radius clamps to 24', settings.spectrum.radiusHead === 24, String(settings.spectrum.radiusHead))
+check('the tail radius clamps to 0', settings.spectrum.radiusTail === 0, String(settings.spectrum.radiusTail))
+check('the step count clamps to 10', settings.spectrum.steps === 10, String(settings.spectrum.steps))
+check('an unknown gradient direction falls back to down', settings.spectrum.gradientDirection === 'down', settings.spectrum.gradientDirection)
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({ spectrum: { steps: 1 } })))))
+check('the step count clamps to 2', settings.spectrum.steps === 2, String(settings.spectrum.steps))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
+  widget: { snapToComposer: true, snapOffsetX: 9999, snapOffsetY: -9999 },
+})))))
+check('the widget can snap to the composer', settings.widget.snapToComposer === true)
+check('the snap offset clamps to 600', settings.widget.snapOffsetX === 600, String(settings.widget.snapOffsetX))
+check('the snap offset clamps to -600', settings.widget.snapOffsetY === -600, String(settings.widget.snapOffsetY))
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
   spectrum: { bars: 0, barLengthPct: 9999 },
 })))))
@@ -334,6 +359,10 @@ check('reset turns the follow flag back off', settings.spectrum.followAudio === 
 check('reset restores the spectrum rows', settings.spectrum.bars === 34, String(settings.spectrum.bars))
 check('reset restores the bar length', settings.spectrum.barLengthPct === 4, String(settings.spectrum.barLengthPct))
 check('reset turns the gradient back off', settings.spectrum.gradient === false)
+check('reset restores the bar style', settings.spectrum.barStyle === 'bar', settings.spectrum.barStyle)
+check('reset restores the corner radii', settings.spectrum.radiusHead === 3 && settings.spectrum.radiusTail === 3)
+check('reset restores the step count', settings.spectrum.steps === 3, String(settings.spectrum.steps))
+check('reset turns the composer snap off', settings.widget.snapToComposer === false)
 check('reset restores the widget size', settings.widget.sizePct === 14, String(settings.widget.sizePct))
 check('reset restores the widget speed', settings.widget.speed === 1, String(settings.widget.speed))
 check('reset returns to the built-in clip', settings.clip === 'builtin', String(settings.clip))
