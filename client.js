@@ -1902,13 +1902,26 @@ window.__ModuleLoader__.load({
         }
         const settled = dragPosRef.current
         dragPosRef.current = null
-        setDragPos(null)
         if (settled !== null && settings !== null) {
+          const x = clamp(settled.x, 0, 1)
+          const y = clamp(settled.y, 0, 1)
+          // Write the spot into the snapshot before clearing the drag position,
+          // otherwise the widget renders at the old spot until the POST returns
+          // and visibly jumps on release.
+          try {
+            store.set({
+              ...settings,
+              widget: { ...settings.widget, x, y },
+            }, null)
+          } catch {
+            // A frozen store only costs the optimistic frame.
+          }
+          setDragPos(null)
           // Saving here is what makes the next launch restore this spot.
-          void store.save({
-            widget: { x: clamp(settled.x, 0, 1), y: clamp(settled.y, 0, 1) },
-          }).catch(() => {})
+          void store.save({ widget: { x, y } }).catch(() => {})
+          return
         }
+        setDragPos(null)
       }
 
       // Composer snap: ride the input box's top edge, re-measured on resize and
@@ -1918,18 +1931,28 @@ window.__ModuleLoader__.load({
           setSnapBox(null)
           return undefined
         }
+        let reported = ''
         const measure = () => {
-          let seat = null
-          try {
-            seat = document.querySelector('[data-composer-seat]')
-          } catch {
-            seat = null
+          const found = findComposerSeat()
+          const stamp = found === null ? 'missing' : found.via
+          if (stamp !== reported) {
+            reported = stamp
+            try {
+              void fetch(`${BASE}/diagnostic`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ action: `widget-snap=${stamp}`, instance: 'widget' }),
+                keepalive: true,
+              }).catch(() => {})
+            } catch {
+              // Diagnostics must never break the widget.
+            }
           }
-          if (seat === null) {
+          if (found === null) {
             setSnapBox(null)
             return
           }
-          const rect = seat.getBoundingClientRect()
+          const rect = found.node.getBoundingClientRect()
           const next = {
             left: Math.round(rect.left + snapOffsetX),
             bottom: Math.round(window.innerHeight - (rect.top + snapOffsetY)),
@@ -2107,6 +2130,37 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The input box container, with a fallback chain.
+     *
+     * `[data-composer-seat]` is what the chat package itself queries, but if it
+     * is absent (older shell, different layout) the editor element still gives a
+     * usable top edge.
+     * @returns {{ node: Element, via: string } | null} the anchor and its hook.
+     */
+    function findComposerSeat() {
+      try {
+        const direct = document.querySelector('[data-composer-seat]')
+        if (direct !== null) return { node: direct, via: 'seat' }
+        const scroller = document.querySelector('[data-conversation-scroll]')
+        const inner = scroller === null ? null : scroller.querySelector('[data-composer-seat]')
+        if (inner !== null) return { node: inner, via: 'scroll' }
+        const editable = document.querySelector('textarea, [contenteditable="true"], [contenteditable=""]')
+        if (editable !== null) {
+          let node = editable
+          for (let depth = 0; depth < 5 && node !== null; depth += 1) {
+            const rect = node.getBoundingClientRect()
+            if (rect.width > window.innerWidth * 0.25) return { node, via: 'editor' }
+            node = node.parentElement
+          }
+          return { node: editable, via: 'editor' }
+        }
+      } catch {
+        return null
+      }
+      return null
+    }
+
+    /**
      * The spectrum strip living at the left edge of the conversation.
      *
      * It reads the analyser the engine keeps after the gain node, so the bars
@@ -2156,6 +2210,22 @@ window.__ModuleLoader__.load({
       const volume = settings !== null && typeof settings.volume === 'number' ? clamp(settings.volume, 0, 1) : 1
       const following = cfg.followAudio === true
       const previewOn = useSpectrumPreview()
+      useEffect(() => {
+        const stamp = `gradient=${gradient} dir=${gradientDirection} style=${barStyle} steps=${steps}`
+          + ` rHead=${radiusHead} rTail=${radiusTail} softEnd=${softEnd}`
+        if (stamp === lastReported.current) return
+        lastReported.current = stamp
+        try {
+          void fetch(`${BASE}/diagnostic`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: `spectrum-options ${stamp}`, instance: 'spectrum' }),
+            keepalive: true,
+          }).catch(() => {})
+        } catch {
+          // Diagnostics must never break the strip.
+        }
+      }, [gradient, gradientDirection, barStyle, steps, radiusHead, radiusTail, softEnd])
       // The strip belongs to an open conversation; a preview still has to work
       // from the blank new-session screen, where the user may be setting it up.
       const visible = enabled && (openSession || previewOn)
@@ -2163,6 +2233,7 @@ window.__ModuleLoader__.load({
       const stripRef = useRef(null)
       const canvasRef = useRef(null)
       const [column, setColumn] = useState(null)
+      const lastReported = useRef('')
       const [viewport, setViewport] = useState(() => ({
         w: typeof window === 'undefined' ? 1440 : window.innerWidth,
         h: typeof window === 'undefined' ? 900 : window.innerHeight,
