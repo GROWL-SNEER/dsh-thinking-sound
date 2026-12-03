@@ -59,6 +59,8 @@ window.__ModuleLoader__.load({
       spectrumHeightHint: 'How far the strip reaches from top to bottom, as a share of the conversation column.',
       spectrumOffset: 'Horizontal offset',
       spectrumOffsetHint: 'Nudge the strip right or left from the edge of the sidebar.',
+      spectrumOffsetY: 'Vertical offset',
+      spectrumOffsetYHint: 'Move the strip down or up inside the conversation column.',
       spectrumColor: 'Colour',
       spectrumColorHint: 'Bar colour; white is barely visible on a light theme.',
       spectrumOpacity: 'Opacity',
@@ -157,6 +159,8 @@ window.__ModuleLoader__.load({
       spectrumHeightHint: '频谱条由上到下占用的高度，按会话区域高度的百分比。',
       spectrumOffset: '水平偏移',
       spectrumOffsetHint: '以侧栏右边缘为基准，向右或向左微调。',
+      spectrumOffsetY: '垂直偏移',
+      spectrumOffsetYHint: '在会话区域内向下或向上移动频谱条。',
       spectrumColor: '频谱颜色',
       spectrumColorHint: '柱子的颜色；浅色主题下白色几乎看不见。',
       spectrumOpacity: '不透明度',
@@ -266,6 +270,7 @@ window.__ModuleLoader__.load({
         bars: 34,
         barLengthPct: 4,
         offsetPx: 0,
+        offsetYPx: 0,
         color: '#ffffff',
         opacity: 0.7,
         followAudio: false,
@@ -2011,6 +2016,7 @@ window.__ModuleLoader__.load({
       const barLengthPct = clamp(Math.round(typeof cfg.barLengthPct === 'number' ? cfg.barLengthPct : fallback.barLengthPct), 1, 25)
       const gradient = cfg.gradient === true
       const offsetPx = clamp(Math.round(typeof cfg.offsetPx === 'number' ? cfg.offsetPx : 0), -200, 400)
+      const offsetYPx = clamp(Math.round(typeof cfg.offsetYPx === 'number' ? cfg.offsetYPx : 0), -400, 400)
       const color = typeof cfg.color === 'string' ? cfg.color : fallback.color
       const alpha = clamp(typeof cfg.opacity === 'number' ? cfg.opacity : fallback.opacity, 0.05, 1)
       const volume = settings !== null && typeof settings.volume === 'number' ? clamp(settings.volume, 0, 1) : 1
@@ -2214,7 +2220,7 @@ window.__ModuleLoader__.load({
         style: {
           position: 'fixed',
           left: `${right + offsetPx}px`,
-          top: `${centre}px`,
+          top: `${centre + offsetYPx}px`,
           transform: 'translateY(-50%)',
           width: `${stripWidth}px`,
           // The span is a share of the conversation column, so the rows can
@@ -2710,32 +2716,106 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {{value: number, min: number, max: number, step: number, onChange: (next: number) => void, disabled?: boolean, label: string}} props number field props.
-     * @returns {object} the number input.
+     * A number field. With `onChange` it is a plain input that reports every
+     * keystroke; with `onCommit` it renders as a readout that turns into an
+     * input when clicked, so a slider's exact value can be typed.
+     * @param {{value: number, min: number, max: number, step?: number, suffix?: string, width?: string, onChange?: (next: number) => void, onCommit?: (next: number) => void, disabled?: boolean, label: string}} props field props.
+     * @returns {object} the input, or the readout.
      */
     function NumberField(props) {
+      const step = props.step === undefined ? 1 : props.step
+      const suffix = props.suffix === undefined ? '' : props.suffix
       const [text, setText] = useState(String(props.value))
+      const [editing, setEditing] = useState(false)
+      const [draft, setDraft] = useState('')
+
       useEffect(() => {
         setText(String(props.value))
       }, [props.value])
+
+      if (typeof props.onCommit !== 'function') {
+        return h('input', {
+          type: 'number',
+          'aria-label': props.label,
+          min: props.min,
+          max: props.max,
+          step,
+          value: text,
+          disabled: props.disabled === true,
+          style: { ...styles.number, opacity: props.disabled === true ? 0.5 : 1 },
+          onChange: (event) => {
+            setText(event.target.value)
+            const parsed = Number(event.target.value)
+            if (event.target.value === '' || !Number.isFinite(parsed)) return
+            props.onChange(parsed)
+          },
+          onBlur: () => {
+            const parsed = Number(text)
+            if (text === '' || !Number.isFinite(parsed)) setText(String(props.value))
+          },
+        })
+      }
+
+      const commitDraft = () => {
+        const parsed = Number(draft)
+        if (draft !== '' && Number.isFinite(parsed)) {
+          const stepped = Math.round(parsed / step) * step
+          const bounded = Math.min(props.max, Math.max(props.min, stepped))
+          if (bounded !== props.value) props.onCommit(bounded)
+        }
+        setEditing(false)
+      }
+
+      if (!editing) {
+        return h('button', {
+          type: 'button',
+          'aria-label': `${props.label}: ${props.value}${suffix}`,
+          title: props.label,
+          onClick: () => {
+            setDraft(String(props.value))
+            setEditing(true)
+          },
+          style: {
+            ...styles.muted,
+            width: props.width === undefined ? '52px' : props.width,
+            textAlign: 'right',
+            background: 'transparent',
+            border: '1px dashed transparent',
+            borderRadius: '6px',
+            padding: '2px 4px',
+            font: 'inherit',
+            color: 'inherit',
+            cursor: 'text',
+          },
+          onMouseEnter: (event) => { event.currentTarget.style.borderColor = 'var(--dsw-alias-border-l2)' },
+          onMouseLeave: (event) => { event.currentTarget.style.borderColor = 'transparent' },
+        }, `${props.value}${suffix}`)
+      }
+
       return h('input', {
         type: 'number',
+        autoFocus: true,
         'aria-label': props.label,
         min: props.min,
         max: props.max,
-        step: props.step,
-        value: text,
-        disabled: props.disabled === true,
-        style: { ...styles.number, opacity: props.disabled === true ? 0.5 : 1 },
-        onChange: (event) => {
-          setText(event.target.value)
-          const parsed = Number(event.target.value)
-          if (event.target.value === '' || !Number.isFinite(parsed)) return
-          props.onChange(parsed)
+        step,
+        value: draft,
+        style: {
+          ...styles.number,
+          width: props.width === undefined ? '52px' : props.width,
+          textAlign: 'right',
         },
-        onBlur: () => {
-          const parsed = Number(text)
-          if (text === '' || !Number.isFinite(parsed)) setText(String(props.value))
+        onChange: (event) => { setDraft(event.target.value) },
+        onBlur: commitDraft,
+        onKeyDown: (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commitDraft()
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setEditing(false)
+          }
         },
       })
     }
@@ -2841,6 +2921,7 @@ window.__ModuleLoader__.load({
       const spectrumBars = clamp(Math.round(typeof spectrumCfg.bars === 'number' ? spectrumCfg.bars : 34), 6, 64)
       const spectrumBarLength = clamp(Math.round(typeof spectrumCfg.barLengthPct === 'number' ? spectrumCfg.barLengthPct : 4), 1, 25)
       const spectrumOffset = clamp(Math.round(typeof spectrumCfg.offsetPx === 'number' ? spectrumCfg.offsetPx : 0), -200, 400)
+      const spectrumOffsetY = clamp(Math.round(typeof spectrumCfg.offsetYPx === 'number' ? spectrumCfg.offsetYPx : 0), -400, 400)
       const spectrumColor = typeof spectrumCfg.color === 'string' ? spectrumCfg.color : '#ffffff'
       const spectrumOpacity = Math.round(clamp(typeof spectrumCfg.opacity === 'number' ? spectrumCfg.opacity : 0.7, 0, 1) * 100)
       const widgetVideoName = widgetCfg.video === 'custom'
@@ -3222,8 +3303,15 @@ window.__ModuleLoader__.load({
               style: styles.range,
               onChange: (event) => { commit({ volume: clamp(Number(event.target.value) / 100, 0, 1) }) },
             }),
-            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } },
-              `${Math.round(clamp(settings.volume, 0, 1) * 100)}${t('percent')}`),
+            h(NumberField, {
+              value: Math.round(clamp(settings.volume, 0, 1) * 100),
+              min: 0,
+              max: 100,
+              width: '40px',
+              suffix: t('percent'),
+              label: t('volume'),
+              onCommit: (next) => { commit({ volume: clamp(next / 100, 0, 1) }) },
+            }),
           ),
         ),
 
@@ -3273,8 +3361,15 @@ window.__ModuleLoader__.load({
               style: styles.range,
               onChange: (event) => { commit({ widget: { sizePct: clamp(Number(event.target.value), 2, 60) } }) },
             }),
-            h('span', { style: { ...styles.muted, width: '52px', textAlign: 'right' } },
-              `${widgetSizePct(widgetCfg)}${t('percent')}`),
+            h(NumberField, {
+              value: widgetSizePct(widgetCfg),
+              min: 2,
+              max: 60,
+              width: '52px',
+              suffix: t('percent'),
+              label: t('widgetSize'),
+              onCommit: (next) => { commit({ widget: { sizePct: next } }) },
+            }),
           ),
         ),
 
@@ -3297,7 +3392,18 @@ window.__ModuleLoader__.load({
                 commit({ widget: { x: minCenterX + fraction * (maxCenterX - minCenterX) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } }, `${sliderX}${t('percent')}`),
+            h(NumberField, {
+              value: sliderX,
+              min: 0,
+              max: 100,
+              width: '40px',
+              suffix: t('percent'),
+              label: t('widgetX'),
+              onCommit: (next) => {
+                const fraction = clamp(next, 0, 100) / 100
+                commit({ widget: { x: minCenterX + fraction * (maxCenterX - minCenterX) } })
+              },
+            }),
           ),
         ),
 
@@ -3317,7 +3423,18 @@ window.__ModuleLoader__.load({
                 commit({ widget: { y: minCenterY + fraction * (maxCenterY - minCenterY) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } }, `${sliderY}${t('percent')}`),
+            h(NumberField, {
+              value: sliderY,
+              min: 0,
+              max: 100,
+              width: '40px',
+              suffix: t('percent'),
+              label: t('widgetY'),
+              onCommit: (next) => {
+                const fraction = clamp(next, 0, 100) / 100
+                commit({ widget: { y: minCenterY + fraction * (maxCenterY - minCenterY) } })
+              },
+            }),
           ),
         ),
 
@@ -3413,8 +3530,16 @@ window.__ModuleLoader__.load({
                 commit({ widget: { speed: clamp(Number(event.target.value) / 100, 0.25, 3) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '52px', textAlign: 'right' } },
-              `${widgetSpeedOf(widgetCfg).toFixed(2)}×`),
+            h(NumberField, {
+              value: widgetSpeedOf(widgetCfg),
+              min: 0.25,
+              max: 3,
+              step: 0.05,
+              width: '52px',
+              suffix: '×',
+              label: t('widgetSpeed'),
+              onCommit: (next) => { commit({ widget: { speed: clamp(next, 0.25, 3) } }) },
+            }),
           ),
         ),
 
@@ -3455,7 +3580,7 @@ window.__ModuleLoader__.load({
               type: 'range',
               'aria-label': t('spectrumHeight'),
               min: 5,
-              max: 90,
+              max: 100,
               step: 1,
               value: spectrumPct,
               style: styles.range,
@@ -3463,8 +3588,15 @@ window.__ModuleLoader__.load({
                 commit({ spectrum: { maxHeightPct: clamp(Math.round(Number(event.target.value)), 5, 100) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } },
-              `${spectrumPct}${t('percent')}`),
+            h(NumberField, {
+              value: spectrumPct,
+              min: 5,
+              max: 100,
+              width: '40px',
+              suffix: t('percent'),
+              label: t('spectrumHeight'),
+              onCommit: (next) => { commit({ spectrum: { maxHeightPct: next } }) },
+            }),
           ),
         ),
 
@@ -3486,7 +3618,14 @@ window.__ModuleLoader__.load({
                 commit({ spectrum: { bars: clamp(Math.round(Number(event.target.value)), 6, 64) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } }, `${spectrumBars}`),
+            h(NumberField, {
+              value: spectrumBars,
+              min: 6,
+              max: 64,
+              width: '40px',
+              label: t('spectrumBars'),
+              onCommit: (next) => { commit({ spectrum: { bars: next } }) },
+            }),
           ),
         ),
 
@@ -3508,8 +3647,15 @@ window.__ModuleLoader__.load({
                 commit({ spectrum: { barLengthPct: clamp(Math.round(Number(event.target.value)), 1, 25) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '52px', textAlign: 'right' } },
-              `${spectrumBarLength}${t('percent')}`),
+            h(NumberField, {
+              value: spectrumBarLength,
+              min: 1,
+              max: 25,
+              width: '52px',
+              suffix: t('percent'),
+              label: t('spectrumBarWidth'),
+              onCommit: (next) => { commit({ spectrum: { barLengthPct: next } }) },
+            }),
           ),
         ),
 
@@ -3531,8 +3677,45 @@ window.__ModuleLoader__.load({
                 commit({ spectrum: { offsetPx: clamp(Math.round(Number(event.target.value)), -200, 400) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '52px', textAlign: 'right' } },
-              `${spectrumOffset}px`),
+            h(NumberField, {
+              value: spectrumOffset,
+              min: -200,
+              max: 400,
+              width: '52px',
+              suffix: 'px',
+              label: t('spectrumOffset'),
+              onCommit: (next) => { commit({ spectrum: { offsetPx: next } }) },
+            }),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumOffsetY')),
+            h('div', { style: styles.hint }, t('spectrumOffsetYHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumOffsetY'),
+              min: -400,
+              max: 400,
+              step: 1,
+              value: spectrumOffsetY,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { offsetYPx: clamp(Math.round(Number(event.target.value)), -400, 400) } })
+              },
+            }),
+            h(NumberField, {
+              value: spectrumOffsetY,
+              min: -400,
+              max: 400,
+              width: '52px',
+              suffix: 'px',
+              label: t('spectrumOffsetY'),
+              onCommit: (next) => { commit({ spectrum: { offsetYPx: next } }) },
+            }),
           ),
         ),
 
@@ -3573,8 +3756,16 @@ window.__ModuleLoader__.load({
                 commit({ spectrum: { opacity: clamp(Number(event.target.value) / 100, 0.1, 1) } })
               },
             }),
-            h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } },
-              `${spectrumOpacity}${t('percent')}`),
+            h(NumberField, {
+              value: spectrumOpacity,
+              min: 10,
+              max: 100,
+              step: 5,
+              width: '40px',
+              suffix: t('percent'),
+              label: t('spectrumOpacity'),
+              onCommit: (next) => { commit({ spectrum: { opacity: clamp(next / 100, 0.1, 1) } }) },
+            }),
           ),
         ),
 

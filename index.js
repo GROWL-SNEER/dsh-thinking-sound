@@ -83,8 +83,9 @@ function defaultSettings() {
       // Rows and the longest a row may grow (as a share of the window width).
       bars: 34,
       barLengthPct: 4,
-      // Nudge from the sidebar's right edge.
+      // Nudge from the sidebar's right edge, and up or down the column.
       offsetPx: 0,
+      offsetYPx: 0,
       color: '#ffffff',
       opacity: 0.7,
       // Off by default: the strip stays put and drains when nothing plays.
@@ -126,6 +127,8 @@ const MAX_SPECTRUM_BAR_LENGTH = 25
 /** Nudge from the sidebar edge, in CSS pixels. */
 const MIN_SPECTRUM_OFFSET = -200
 const MAX_SPECTRUM_OFFSET = 400
+const MIN_SPECTRUM_OFFSET_Y = -400
+const MAX_SPECTRUM_OFFSET_Y = 400
 /** Only six-digit hex colours are stored; anything else falls back to default. */
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/
 
@@ -248,6 +251,7 @@ function normalizeSettings(input, customClip, customWidget) {
       enabled: typeof spectrum.enabled === 'boolean' ? spectrum.enabled : base.spectrum.enabled,
       maxHeightPct: clampNumber(spectrum.maxHeightPct, MIN_SPECTRUM_PCT, MAX_SPECTRUM_PCT, base.spectrum.maxHeightPct),
       offsetPx: clampNumber(spectrum.offsetPx, MIN_SPECTRUM_OFFSET, MAX_SPECTRUM_OFFSET, base.spectrum.offsetPx),
+      offsetYPx: clampNumber(spectrum.offsetYPx, MIN_SPECTRUM_OFFSET_Y, MAX_SPECTRUM_OFFSET_Y, base.spectrum.offsetYPx),
       bars: clampNumber(spectrum.bars, MIN_SPECTRUM_BARS, MAX_SPECTRUM_BARS, base.spectrum.bars),
       // Bar length is a share of the window width, so the strip scales with it.
       barLengthPct: clampNumber(spectrum.barLengthPct, MIN_SPECTRUM_BAR_LENGTH, MAX_SPECTRUM_BAR_LENGTH, base.spectrum.barLengthPct),
