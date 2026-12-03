@@ -1679,7 +1679,12 @@ window.__ModuleLoader__.load({
         ? `${widget.custom.savedAt}:${widget.custom.size}`
         : 'builtin'
       const snapEnabled = widget !== null && widget.snapToComposer === true
-      const snapOffsetX = clamp(Math.round(widget === null ? 0 : widget.snapOffsetX), -600, 600)
+      // Pixel geometry, needed to keep a snapped widget on screen.
+      const sizePctForSnap = widgetSizePct(widget)
+      const aspectForSnap = widget === null ? 0.906 : clamp(widget.aspect, 0.2, 5)
+      const snapHeightPx = clamp((Math.min(window.innerWidth, window.innerHeight) * sizePctForSnap) / 100, 48, 1200)
+      const snapWidthPx = snapHeightPx * aspectForSnap
+      const storedSnapX = clamp(Math.round(widget === null ? 0 : widget.snapOffsetX), -2400, 2400)
       const snapOffsetY = clamp(Math.round(widget === null ? 0 : widget.snapOffsetY), -600, 600)
 
       const [measuredAspect, setMeasuredAspect] = useState(null)
@@ -1688,6 +1693,15 @@ window.__ModuleLoader__.load({
       const [snapBox, setSnapBox] = useState(null)
       /** Horizontal offset while a snapped widget is being dragged. */
       const [dragOffsetX, setDragOffsetX] = useState(null)
+      // The reachable horizontal window depends on where the composer sits, so a
+      // fixed range cannot express "as far right as the screen goes".
+      const snapRange = snapBox === null
+        ? { min: -2400, max: 2400 }
+        : {
+          min: Math.min(-2400, 2 - snapBox.left),
+          max: Math.max(2400, window.innerWidth - snapWidthPx - snapBox.left - 2),
+        }
+      const snapOffsetX = clamp(storedSnapX, snapRange.min, snapRange.max)
       const dragRef = useRef(null)
       const dragPosRef = useRef(null)
       const wrapRef = useRef(null)
@@ -1881,7 +1895,7 @@ window.__ModuleLoader__.load({
         const drag = dragRef.current
         if (drag === null || drag.pointerId !== event.pointerId) return
         if (drag.snapped === true) {
-          const nextOffset = clamp(drag.startOffsetX + (event.clientX - drag.startX), -600, 600)
+          const nextOffset = clamp(drag.startOffsetX + (event.clientX - drag.startX), snapRange.min, snapRange.max)
           setDragOffsetX(nextOffset)
           return
         }
@@ -1913,7 +1927,7 @@ window.__ModuleLoader__.load({
         }
         const snapDrag = drag.snapped === true ? dragOffsetX : null
         if (snapDrag !== null && settings !== null) {
-          const nextOffset = clamp(snapDrag, -600, 600)
+          const nextOffset = clamp(snapDrag, snapRange.min, snapRange.max)
           try {
             store.set({
               ...settings,
@@ -3212,7 +3226,7 @@ window.__ModuleLoader__.load({
       const spectrumBars = clamp(Math.round(typeof spectrumCfg.bars === 'number' ? spectrumCfg.bars : 34), 6, 64)
       const spectrumBarLength = clamp(Math.round(typeof spectrumCfg.barLengthPct === 'number' ? spectrumCfg.barLengthPct : 4), 1, 25)
       const spectrumOffset = clamp(Math.round(typeof spectrumCfg.offsetPx === 'number' ? spectrumCfg.offsetPx : 0), -200, 400)
-      const widgetSnapX = clamp(Math.round(typeof widgetCfg.snapOffsetX === 'number' ? widgetCfg.snapOffsetX : 0), -600, 600)
+      const widgetSnapX = clamp(Math.round(typeof widgetCfg.snapOffsetX === 'number' ? widgetCfg.snapOffsetX : 0), -2400, 2400)
       const widgetSnapY = clamp(Math.round(typeof widgetCfg.snapOffsetY === 'number' ? widgetCfg.snapOffsetY : 0), -600, 600)
       const spectrumOffsetY = clamp(Math.round(typeof spectrumCfg.offsetYPx === 'number' ? spectrumCfg.offsetYPx : 0), -400, 400)
       const spectrumGradientDirection = spectrumCfg.gradientDirection === 'up' || spectrumCfg.gradientDirection === 'middle'
@@ -3885,20 +3899,20 @@ window.__ModuleLoader__.load({
             h('input', {
               type: 'range',
               'aria-label': t('widgetSnapX'),
-              min: -600,
-              max: 600,
-              step: 1,
+              min: -2400,
+              max: 2400,
+              step: 5,
               value: widgetSnapX,
               disabled: widgetCfg.snapToComposer !== true,
               style: styles.range,
               onChange: (event) => {
-                commit({ widget: { snapOffsetX: clamp(Math.round(Number(event.target.value)), -600, 600) } })
+                commit({ widget: { snapOffsetX: clamp(Math.round(Number(event.target.value)), -2400, 2400) } })
               },
             }),
             h(NumberField, {
               value: widgetSnapX,
-              min: -600,
-              max: 600,
+              min: -2400,
+              max: 2400,
               width: '52px',
               suffix: 'px',
               disabled: widgetCfg.snapToComposer !== true,

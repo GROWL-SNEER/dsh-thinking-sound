@@ -272,8 +272,8 @@ settings = json(await call(routes, '/settings', request('POST', { 'content-type'
   widget: { snapToComposer: true, snapOffsetX: 9999, snapOffsetY: -9999 },
 })))))
 check('the widget can snap to the composer', settings.widget.snapToComposer === true)
-check('the snap offset clamps to 600', settings.widget.snapOffsetX === 600, String(settings.widget.snapOffsetX))
-check('the snap offset clamps to -600', settings.widget.snapOffsetY === -600, String(settings.widget.snapOffsetY))
+check('the snap offset clamps to 2400', settings.widget.snapOffsetX === 2400, String(settings.widget.snapOffsetX))
+check('the snap offset clamps to -2400', settings.widget.snapOffsetY === -2400, String(settings.widget.snapOffsetY))
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
   spectrum: { bars: 0, barLengthPct: 9999 },
 })))))

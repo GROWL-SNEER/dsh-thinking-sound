@@ -149,8 +149,8 @@ const MAX_SPECTRUM_OFFSET = 400
 const MIN_SPECTRUM_OFFSET_Y = -400
 const MAX_SPECTRUM_OFFSET_Y = 400
 /** Composer snap offsets, in CSS pixels. */
-const MIN_SNAP_OFFSET = -600
-const MAX_SNAP_OFFSET = 600
+const MIN_SNAP_OFFSET = -2400
+const MAX_SNAP_OFFSET = 2400
 /** How the gradient runs across the strip. */
 const GRADIENT_DIRECTIONS = ['down', 'up', 'middle']
 /** Only six-digit hex colours are stored; anything else falls back to default. */
