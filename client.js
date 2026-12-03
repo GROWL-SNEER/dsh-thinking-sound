@@ -39,11 +39,16 @@ window.__ModuleLoader__.load({
       title: 'Thinking song(dsh-thinking-sound)',
       autoPlay: 'Play automatically',
       autoPlayHint: 'Start the clip when the agent begins thinking and working.',
+      generalSection: 'Playback',
       sidebarEntry: 'Sidebar entry',
       sidebarEntryHint: 'Show the Sound Set entry beside Settings in the left column.',
       spectrumSection: 'Spectrum',
       spectrumEnabled: 'Show the spectrum',
       spectrumEnabledHint: 'A strip beside the conversation that follows the playing clip.',
+      spectrumFollow: 'Fade with the audio',
+      spectrumFollowHint: 'When off, the strip stays visible and simply freezes while nothing plays.',
+      spectrumPreview: 'Preview spectrum',
+      spectrumPreviewOff: 'Stop preview',
       spectrumHeight: 'Vertical span',
       spectrumHeightHint: 'How far the strip reaches from top to bottom, as a share of the window height.',
       spectrumOffset: 'Horizontal offset',
@@ -128,9 +133,14 @@ window.__ModuleLoader__.load({
       autoPlayHint: '智能体开始思考与工作时自动播放音频。',
       sidebarEntry: '左侧栏入口',
       sidebarEntryHint: '在左侧栏「设置」旁显示 Sound Set 入口。',
+      generalSection: '播放',
       spectrumSection: '频谱',
       spectrumEnabled: '显示频谱',
       spectrumEnabledHint: '在对话左侧显示一条随音频跳动的频谱条。',
+      spectrumFollow: '跟随音频渐入渐出',
+      spectrumFollowHint: '关闭时频谱常驻，音频不播放时静止不动。',
+      spectrumPreview: '预览频谱',
+      spectrumPreviewOff: '关闭预览',
       spectrumHeight: '竖向长度',
       spectrumHeightHint: '频谱条由上到下占用的高度，按窗口高度的百分比。',
       spectrumOffset: '水平偏移',
@@ -244,6 +254,7 @@ window.__ModuleLoader__.load({
         offsetPx: 0,
         color: '#ffffff',
         opacity: 0.7,
+        followAudio: false,
       },
       widget: {
         enabled: true,
@@ -1412,50 +1423,79 @@ window.__ModuleLoader__.load({
       return clamp(value, 0.25, 3)
     }
 
-    /** Preview flag owned by the settings page so the widget can be placed
-     * while no audio is playing. Not persisted. */
-    const widgetPreview = {
-      value: false,
-      /** @type {Set<() => void>} */
-      listeners: new Set(),
-      /**
-       * @param {boolean} next preview state.
-       */
-      set(next) {
-        if (this.value === next) return
-        this.value = next
-        for (const listener of [...this.listeners]) {
-          try {
-            listener()
-          } catch {
-            // A crashed reader must not stop the others.
+    /**
+     * Build a page-wide preview flag.
+     *
+     * The settings page owns it so a widget or strip can be shown while no
+     * audio is playing. Never persisted.
+     * @returns {{ value: boolean, set: (next: boolean) => void, subscribe: (listener: () => void) => () => void }}
+     */
+    function createPreviewFlag() {
+      return {
+        value: false,
+        /** @type {Set<() => void>} */
+        listeners: new Set(),
+        /**
+         * @param {boolean} next preview state.
+         */
+        set(next) {
+          if (this.value === next) return
+          this.value = next
+          for (const listener of [...this.listeners]) {
+            try {
+              listener()
+            } catch {
+              // A crashed reader must not stop the others.
+            }
           }
-        }
-      },
-      /**
-       * @param {() => void} listener re-render callback.
-       * @returns {() => void} unsubscribe.
-       */
-      subscribe(listener) {
-        this.listeners.add(listener)
-        return () => {
-          this.listeners.delete(listener)
-        }
-      },
+        },
+        /**
+         * @param {() => void} listener re-render callback.
+         * @returns {() => void} unsubscribe.
+         */
+        subscribe(listener) {
+          this.listeners.add(listener)
+          return () => {
+            this.listeners.delete(listener)
+          }
+        },
+      }
     }
 
+    /** Preview flag owned by the settings page so the widget can be placed
+     * while no audio is playing. Not persisted. */
+    const widgetPreview = createPreviewFlag()
+    /** Same idea for the spectrum strip. */
+    const spectrumPreview = createPreviewFlag()
+
     /**
-     * @returns {boolean} whether the settings page asked for a preview.
+     * Subscribe a component to a preview flag.
+     * @param {{ value: boolean, subscribe: (listener: () => void) => () => void }} flag the flag.
+     * @returns {boolean} whether the preview is on.
      */
-    function useWidgetPreview() {
-      const [value, setValue] = useState(widgetPreview.value)
+    function usePreviewFlag(flag) {
+      const [value, setValue] = useState(flag.value)
       useEffect(() => {
-        const unsubscribe = widgetPreview.subscribe(() => setValue(widgetPreview.value))
+        const unsubscribe = flag.subscribe(() => setValue(flag.value))
         return () => {
           unsubscribe()
         }
-      }, [])
+      }, [flag])
       return value
+    }
+
+    /**
+     * @returns {boolean} whether the settings page asked for a widget preview.
+     */
+    function useWidgetPreview() {
+      return usePreviewFlag(widgetPreview)
+    }
+
+    /**
+     * @returns {boolean} whether the settings page asked for a spectrum preview.
+     */
+    function useSpectrumPreview() {
+      return usePreviewFlag(spectrumPreview)
     }
 
     /** Distance below which a pixel is treated as background. */
@@ -1946,6 +1986,8 @@ window.__ModuleLoader__.load({
       const color = typeof cfg.color === 'string' ? cfg.color : fallback.color
       const alpha = clamp(typeof cfg.opacity === 'number' ? cfg.opacity : fallback.opacity, 0.05, 1)
       const volume = settings !== null && typeof settings.volume === 'number' ? clamp(settings.volume, 0, 1) : 1
+      const following = cfg.followAudio === true
+      const previewOn = useSpectrumPreview()
 
       const stripRef = useRef(null)
       const canvasRef = useRef(null)
@@ -2004,7 +2046,7 @@ window.__ModuleLoader__.load({
         let cachedBars = 0
         let cachedRanges = []
 
-        const paint = () => {
+        const paint = (stamp) => {
           const rect = strip.getBoundingClientRect()
           const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
           const width = Math.max(1, Math.round(rect.width * dpr))
@@ -2013,15 +2055,20 @@ window.__ModuleLoader__.load({
             canvas.width = width
             canvas.height = height
           }
-          // Fade the whole strip with the audio envelope so it appears and
-          // disappears with the sound instead of popping.
+          // Following the audio means the strip appears and disappears with the
+          // sound. Left off, it stays put and simply freezes when nothing plays.
           const envelope = engine.envelope(volume)
-          const opacity = Math.round(envelope * alpha * 1000) / 1000
+          const opacity = previewOn || !following
+            ? alpha
+            : Math.round(envelope * alpha * 1000) / 1000
           if (Math.abs(opacity - shownOpacity) > 0.01) {
             shownOpacity = opacity
             strip.style.opacity = String(opacity)
           }
           if (opacity <= 0.01) return
+          // Nothing to sample and nothing to show: keep the last frame instead
+          // of clearing it, so a stopped clip leaves the bars standing still.
+          if (!previewOn && !following && engine.playing !== true) return
 
           // The row count follows the span, so a taller strip keeps the same
           // visual density instead of stretching its bars.
@@ -2031,7 +2078,7 @@ window.__ModuleLoader__.load({
             cachedRanges = spectrumRanges(barCount)
           }
 
-          engine.spectrumInto(bins)
+          if (!previewOn) engine.spectrumInto(bins)
           context2d.clearRect(0, 0, width, height)
           // A very short strip would spend more height on gaps than on bars, so
           // the rows tighten up instead of pushing each other off the top.
@@ -2039,14 +2086,23 @@ window.__ModuleLoader__.load({
           const barHeight = Math.max(1, (height - gap * (barCount - 1)) / barCount)
           context2d.fillStyle = color
           for (let index = 0; index < barCount; index += 1) {
-            const [from, to] = cachedRanges[index]
-            let peak = 0
-            for (let bin = from; bin < to; bin += 1) {
-              const value = bins[bin]
-              if (value > peak) peak = value
+            let target
+            if (previewOn) {
+              // Preview has no audio to read, so synthesise a lively pattern
+              // that shows what the strip looks like while it is playing.
+              const seconds = stamp * 0.001
+              target = 0.22 + 0.62 * Math.abs(Math.sin(seconds * 2.1 + index * 0.55))
+                * Math.abs(Math.sin(seconds * 0.87 + index * 1.31))
+            } else {
+              const [from, to] = cachedRanges[index]
+              let peak = 0
+              for (let bin = from; bin < to; bin += 1) {
+                const value = bins[bin]
+                if (value > peak) peak = value
+              }
+              target = peak / 255
             }
             // A little inertia: bars fall slower than they rise.
-            const target = peak / 255
             levels[index] = levels[index] * 0.55 + target * 0.45
             const barWidth = Math.max(2, levels[index] * width)
             // Low frequencies at the bottom, like a rotated equaliser.
@@ -2066,14 +2122,14 @@ window.__ModuleLoader__.load({
           if (stamp - lastPaint < SPECTRUM_MIN_FRAME_MS) return
           lastPaint = stamp
           try {
-            paint()
+            paint(stamp)
           } catch {
             // A failed frame must never stop the loop.
           }
         }
         frame = window.requestAnimationFrame(tick)
         return () => window.cancelAnimationFrame(frame)
-      }, [enabled, color, alpha, volume, heightPct])
+      }, [enabled, color, alpha, volume, heightPct, previewOn, following])
 
       if (!enabled) return null
 
@@ -2476,15 +2532,28 @@ window.__ModuleLoader__.load({
       error: { color: 'var(--dsw-alias-state-error-primary)', fontSize: '12px' },
       ok: { color: 'var(--dsw-alias-state-success-primary)', fontSize: '12px' },
       footer: { display: 'flex', alignItems: 'center', gap: '12px', paddingTop: '14px', flexWrap: 'wrap' },
-      sectionTitle: {
-        paddingTop: '22px',
-        paddingBottom: '6px',
-        fontWeight: 600,
-        fontSize: '13px',
-        letterSpacing: '0.02em',
-        color: 'var(--dsw-alias-label-secondary)',
+      /** A rule between component groups. */
+      divider: {
+        marginTop: '26px',
+        marginBottom: '2px',
         borderTop: '1px solid var(--dsw-alias-border-l1)',
-        marginTop: '10px',
+      },
+      /** The name of a component group: larger than a row label on purpose. */
+      sectionTitle: {
+        paddingTop: '12px',
+        paddingBottom: '10px',
+        fontWeight: 700,
+        fontSize: '15px',
+        letterSpacing: '0.01em',
+        color: 'var(--dsw-alias-label-primary)',
+      },
+      /** Holds the preview control at the bottom of its own group. */
+      groupFooter: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px',
+        paddingTop: '12px',
+        flexWrap: 'wrap',
       },
       summary: { color: 'var(--dsw-alias-label-secondary)', fontSize: '13px' },
     }
@@ -2605,6 +2674,7 @@ window.__ModuleLoader__.load({
       const t = useTranslator(props)
       const { settings, error } = useSettings()
       const widgetPreviewOn = useWidgetPreview()
+      const spectrumPreviewOn = useSpectrumPreview()
       const [status, setStatus] = useState('')
       const [notice, setNotice] = useState('')
       const [busy, setBusy] = useState(false)
@@ -3067,6 +3137,8 @@ window.__ModuleLoader__.load({
           ),
         ),
 
+        h('div', { style: styles.sectionTitle }, t('generalSection')),
+
         h('div', { style: styles.row },
           h('div', null,
             h('div', { style: styles.label }, t('pauseOnWaiting')),
@@ -3079,6 +3151,7 @@ window.__ModuleLoader__.load({
           }),
         ),
 
+        h('div', { style: styles.divider }),
         h('div', { style: styles.sectionTitle }, t('widgetSection')),
 
         h('div', { style: styles.row },
@@ -3257,6 +3330,16 @@ window.__ModuleLoader__.load({
           ),
         ),
 
+        h('div', { style: styles.groupFooter },
+          h('button', {
+            type: 'button',
+            style: styles.button,
+            disabled: widgetCfg.enabled !== true,
+            onClick: () => { widgetPreview.set(!widgetPreviewOn) },
+          }, widgetPreviewOn ? t('widgetPreviewOff') : t('widgetPreview')),
+        ),
+
+        h('div', { style: styles.divider }),
         h('div', { style: styles.sectionTitle }, t('spectrumSection')),
 
         h('div', { style: styles.row },
@@ -3267,7 +3350,10 @@ window.__ModuleLoader__.load({
           h(Switch, {
             checked: spectrumCfg.enabled !== false,
             label: t('spectrumEnabled'),
-            onChange: (next) => { commit({ spectrum: { enabled: next } }) },
+            onChange: (next) => {
+              commit({ spectrum: { enabled: next } })
+              if (!next) spectrumPreview.set(false)
+            },
           }),
         ),
 
@@ -3359,13 +3445,29 @@ window.__ModuleLoader__.load({
           ),
         ),
 
-        h('div', { style: styles.footer },
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumFollow')),
+            h('div', { style: styles.hint }, t('spectrumFollowHint')),
+          ),
+          h(Switch, {
+            checked: spectrumCfg.followAudio === true,
+            label: t('spectrumFollow'),
+            onChange: (next) => { commit({ spectrum: { followAudio: next } }) },
+          }),
+        ),
+
+        h('div', { style: styles.groupFooter },
           h('button', {
             type: 'button',
             style: styles.button,
-            disabled: widgetCfg.enabled !== true,
-            onClick: () => { widgetPreview.set(!widgetPreviewOn) },
-          }, widgetPreviewOn ? t('widgetPreviewOff') : t('widgetPreview')),
+            disabled: spectrumCfg.enabled === false,
+            onClick: () => { spectrumPreview.set(!spectrumPreviewOn) },
+          }, spectrumPreviewOn ? t('spectrumPreviewOff') : t('spectrumPreview')),
+        ),
+
+        h('div', { style: styles.divider }),
+        h('div', { style: styles.footer },
           h('button', {
             type: 'button',
             style: styles.button,

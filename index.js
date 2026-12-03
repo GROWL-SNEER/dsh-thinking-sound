@@ -84,6 +84,8 @@ function defaultSettings() {
       offsetPx: 0,
       color: '#ffffff',
       opacity: 0.7,
+      // Off by default: the strip stays put and freezes when nothing plays.
+      followAudio: false,
     },
     widget: {
       enabled: true,
@@ -239,6 +241,7 @@ function normalizeSettings(input, customClip, customWidget) {
       color: normalizeColor(spectrum.color, base.spectrum.color),
       // Opacity is a fraction, so it must not be rounded to 0 or 1.
       opacity: clampFraction(spectrum.opacity, base.spectrum.opacity),
+      followAudio: spectrum.followAudio === true,
     },
     widget: {
       enabled: typeof widget.enabled === 'boolean' ? widget.enabled : base.widget.enabled,

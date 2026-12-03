@@ -184,6 +184,7 @@ check('spectrum height defaults to 30%', settings.spectrum.maxHeightPct === 30, 
 check('spectrum offset defaults to zero', settings.spectrum.offsetPx === 0, String(settings.spectrum.offsetPx))
 check('spectrum colour defaults to white', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('spectrum opacity defaults to 70%', Math.abs(settings.spectrum.opacity - 0.7) < 1e-9, String(settings.spectrum.opacity))
+check('the spectrum does not follow the audio by default', settings.spectrum.followAudio === false)
 
 const builtinAudio = await call(routes, '/audio', request('GET'))
 check('audio serves the built-in mp3', builtinAudio.body.length === 2587924, `${builtinAudio.body.length} bytes`)
@@ -245,8 +246,11 @@ check('spectrum height clamps to 5%', settings.spectrum.maxHeightPct === 5, Stri
 check('spectrum offset clamps to -200', settings.spectrum.offsetPx === -200, String(settings.spectrum.offsetPx))
 check('an invalid colour falls back to white', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('a partial spectrum patch keeps the opacity', Math.abs(settings.spectrum.opacity - 0.25) < 1e-9, String(settings.spectrum.opacity))
-settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({ spectrum: { enabled: false } })))))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({ spectrum: { enabled: false, followAudio: true } })))))
 check('the spectrum can be turned off', settings.spectrum.enabled === false)
+check('the spectrum can follow the audio', settings.spectrum.followAudio === true)
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({ spectrum: { color: '#123456' } })))))
+check('a colour patch keeps the follow flag', settings.spectrum.followAudio === true)
 
 // ── restart keeps everything the user set ───────────────────────────────
 ;({ routes, warnings } = activate())
@@ -306,6 +310,7 @@ check('reset restores the spectrum', settings.spectrum.enabled === true && setti
   `${settings.spectrum.enabled} / ${settings.spectrum.maxHeightPct}`)
 check('reset restores the spectrum offset', settings.spectrum.offsetPx === 0, String(settings.spectrum.offsetPx))
 check('reset restores the spectrum colour', settings.spectrum.color === '#ffffff', settings.spectrum.color)
+check('reset turns the follow flag back off', settings.spectrum.followAudio === false)
 check('reset restores the widget size', settings.widget.sizePct === 14, String(settings.widget.sizePct))
 check('reset restores the widget speed', settings.widget.speed === 1, String(settings.widget.speed))
 check('reset returns to the built-in clip', settings.clip === 'builtin', String(settings.clip))
