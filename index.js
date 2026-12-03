@@ -90,6 +90,8 @@ function defaultSettings() {
       opacity: 0.7,
       // Off by default: the strip stays put and drains when nothing plays.
       followAudio: false,
+      // Multiplier on the level, so bars can travel further.
+      gain: 1,
       // Fade the far end of the strip (the old "gradient" option).
       softEnd: false,
       // Two-colour gradient along the strip, off by default.
@@ -119,6 +121,8 @@ function defaultSettings() {
       keyed: true,
       video: 'builtin',
       custom: null,
+      // Highest opacity the widget may reach.
+      opacity: 1,
       // Follow the composer's top edge instead of the free position.
       snapToComposer: false,
       snapOffsetX: 0,
@@ -148,6 +152,9 @@ const MIN_SPECTRUM_OFFSET = -200
 const MAX_SPECTRUM_OFFSET = 400
 const MIN_SPECTRUM_OFFSET_Y = -400
 const MAX_SPECTRUM_OFFSET_Y = 400
+/** Spectrum amplitude multiplier: how far a bar may travel. */
+const MIN_SPECTRUM_GAIN = 0.3
+const MAX_SPECTRUM_GAIN = 3
 /** Composer snap offsets, in CSS pixels. */
 const MIN_SNAP_OFFSET = -2400
 const MAX_SNAP_OFFSET = 2400
@@ -172,6 +179,20 @@ const MAX_WIDGET_SPEED = 3
  * @param {number} fallback value used when the candidate is unusable.
  * @returns {number} a speed in range.
  */
+/**
+ * Clamp to a range and round to two decimals.
+ * @param {unknown} value candidate number.
+ * @param {number} min lower bound.
+ * @param {number} max upper bound.
+ * @param {number} fallback value used when the candidate is unusable.
+ * @returns {number} the coerced number.
+ */
+function clampStep(value, min, max, fallback) {
+  const number = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(number)) return fallback
+  return Math.round(Math.min(max, Math.max(min, number)) * 100) / 100
+}
+
 function clampSpeed(value, fallback) {
   const number = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(number) || number <= 0) return fallback
@@ -283,6 +304,7 @@ function normalizeSettings(input, customClip, customWidget) {
       // Opacity is a fraction, so it must not be rounded to 0 or 1.
       opacity: clampFraction(spectrum.opacity, base.spectrum.opacity),
       followAudio: spectrum.followAudio === true,
+      gain: clampStep(spectrum.gain, MIN_SPECTRUM_GAIN, MAX_SPECTRUM_GAIN, base.spectrum.gain),
       softEnd: spectrum.softEnd === true,
       gradient: spectrum.gradient === true,
       gradientDirection: GRADIENT_DIRECTIONS.includes(spectrum.gradientDirection)
@@ -307,6 +329,8 @@ function normalizeSettings(input, customClip, customWidget) {
       keyed: widget.keyed !== false,
       video: widget.video === 'custom' && customWidget !== null ? 'custom' : 'builtin',
       custom: customWidget,
+      // A ceiling on the widget's own fade, so it can be made subtle.
+      opacity: clampFraction(widget.opacity, base.widget.opacity),
       snapToComposer: widget.snapToComposer === true,
       snapOffsetX: clampNumber(widget.snapOffsetX, MIN_SNAP_OFFSET, MAX_SNAP_OFFSET, base.widget.snapOffsetX),
       snapOffsetY: clampNumber(widget.snapOffsetY, MIN_SNAP_OFFSET, MAX_SNAP_OFFSET, base.widget.snapOffsetY),

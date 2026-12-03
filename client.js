@@ -45,6 +45,8 @@ window.__ModuleLoader__.load({
       spectrumSection: 'Spectrum',
       spectrumEnabled: 'Show the spectrum',
       spectrumEnabledHint: 'A strip beside the conversation that follows the playing clip.',
+      spectrumGain: 'Amplitude',
+      spectrumGainHint: 'How far a bar travels for the same level; higher swings further.',
       spectrumBars: 'Rows',
       spectrumBarsHint: 'How many bars the strip holds; more rows fill the column more densely.',
       spectrumBarWidth: 'Bar length',
@@ -130,6 +132,8 @@ window.__ModuleLoader__.load({
       widgetKeyedHint: 'Uses the clip corner colour as transparent; turn off to show it as recorded.',
       widgetFlipH: 'Flip horizontally',
       widgetFlipV: 'Flip vertically',
+      widgetOpacity: 'Max opacity',
+      widgetOpacityHint: 'How solid the widget becomes at full fade-in.',
       widgetSnap: 'Snap to the composer',
       widgetSnapHint: 'Keep the widget just above the input box instead of at a free position.',
       widgetSnapX: 'Snap offset right',
@@ -172,6 +176,8 @@ window.__ModuleLoader__.load({
       spectrumSection: '频谱',
       spectrumEnabled: '显示频谱',
       spectrumEnabledHint: '在对话左侧显示一条随音频跳动的频谱条。',
+      spectrumGain: '振幅',
+      spectrumGainHint: '同一个音量下柱体能伸缩多远，数值越大摆动越夸张。',
       spectrumBars: '柱体数量',
       spectrumBarsHint: '频谱包含多少根柱子；越多越密，可铺满左侧。',
       spectrumBarWidth: '柱体长度',
@@ -257,6 +263,8 @@ window.__ModuleLoader__.load({
       widgetKeyedHint: '按视频四角的背景色抠成透明；关闭则按原样显示。',
       widgetFlipH: '左右翻转',
       widgetFlipV: '上下翻转',
+      widgetOpacity: '最大不透明度',
+      widgetOpacityHint: '挂件完全显现时的不透明程度。',
       widgetSnap: '吸附输入框',
       widgetSnapHint: '让挂件底边贴着输入框上沿，而不是停在自由位置。',
       widgetSnapX: '吸附左右偏移',
@@ -328,6 +336,7 @@ window.__ModuleLoader__.load({
         color: '#ffffff',
         opacity: 0.7,
         followAudio: false,
+        gain: 1,
         softEnd: false,
         gradient: false,
         gradientDirection: 'down',
@@ -350,6 +359,7 @@ window.__ModuleLoader__.load({
         keyed: true,
         video: 'builtin',
         custom: null,
+        opacity: 1,
         snapToComposer: false,
         snapOffsetX: 0,
         snapOffsetY: 0,
@@ -1686,6 +1696,9 @@ window.__ModuleLoader__.load({
       const snapWidthPx = snapHeightPx * aspectForSnap
       const storedSnapX = clamp(Math.round(widget === null ? 0 : widget.snapOffsetX), -2400, 2400)
       const snapOffsetY = clamp(Math.round(widget === null ? 0 : widget.snapOffsetY), -600, 600)
+      const maxOpacity = clamp(typeof widget === 'object' && widget !== null && typeof widget.opacity === 'number'
+        ? widget.opacity
+        : 1, 0.05, 1)
 
       const [measuredAspect, setMeasuredAspect] = useState(null)
       const [dragPos, setDragPos] = useState(null)
@@ -1813,7 +1826,7 @@ window.__ModuleLoader__.load({
             // the volume setting, which would otherwise become the widget's
             // maximum opacity.
             const level = preview ? 1 : engine.envelope(volume)
-            const opacity = Math.max(0, Math.min(1, level))
+            const opacity = Math.max(0, Math.min(1, level * maxOpacity))
             // Writing the same value every frame still invalidates style, so
             // only touch the DOM when something actually changed.
             if (Math.abs(opacity - lastOpacity) > 0.005) {
@@ -2262,6 +2275,7 @@ window.__ModuleLoader__.load({
       const alpha = clamp(typeof cfg.opacity === 'number' ? cfg.opacity : fallback.opacity, 0.05, 1)
       const volume = settings !== null && typeof settings.volume === 'number' ? clamp(settings.volume, 0, 1) : 1
       const following = cfg.followAudio === true
+      const gain = clamp(typeof cfg.gain === 'number' ? cfg.gain : 1, 0.3, 3)
       const previewOn = useSpectrumPreview()
       useEffect(() => {
         const stamp = `gradient=${gradient} dir=${gradientDirection} style=${barStyle} steps=${steps}`
@@ -2467,8 +2481,9 @@ window.__ModuleLoader__.load({
               const lift = 1 + (index / Math.max(1, rows - 1)) * (SPECTRUM_TREBLE_LIFT - 1)
               target = Math.min(1, (peak / 255) * lift)
             }
-            // A little inertia: bars fall slower than they rise.
-            levels[index] = levels[index] * 0.55 + target * 0.45
+            // A little inertia: bars fall slower than they rise. The gain
+            // stretches how far a bar travels for the same level.
+            levels[index] = levels[index] * 0.55 + Math.min(1, target * gain) * 0.45
             const length = Math.max(2, levels[index] * width)
             // Low frequencies at the bottom, like a rotated equaliser.
             const y = height - (index + 1) * slot + inset
@@ -2520,7 +2535,7 @@ window.__ModuleLoader__.load({
         }
         frame = window.requestAnimationFrame(tick)
         return () => window.cancelAnimationFrame(frame)
-      }, [visible, color, alpha, volume, heightPct, previewOn, following, barCount, barLengthPct,
+      }, [visible, color, alpha, volume, heightPct, previewOn, following, gain, barCount, barLengthPct,
         gradient, gradientDirection, gradientFrom, gradientTo, barStyle, radiusHead, radiusTail, steps])
 
       if (!visible) return null
@@ -3235,6 +3250,8 @@ window.__ModuleLoader__.load({
         : FALLBACK_SETTINGS.spectrum
       const spectrumPct = clamp(Math.round(typeof spectrumCfg.maxHeightPct === 'number' ? spectrumCfg.maxHeightPct : 30), 5, 100)
       const spectrumBars = clamp(Math.round(typeof spectrumCfg.bars === 'number' ? spectrumCfg.bars : 34), 6, 64)
+      const spectrumGain = clamp(Math.round((typeof spectrumCfg.gain === 'number' ? spectrumCfg.gain : 1) * 100), 30, 300)
+      const widgetOpacityPct = clamp(Math.round((typeof widgetCfg.opacity === 'number' ? widgetCfg.opacity : 1) * 100), 5, 100)
       const spectrumBarLength = clamp(Math.round(typeof spectrumCfg.barLengthPct === 'number' ? spectrumCfg.barLengthPct : 4), 1, 25)
       const spectrumOffset = clamp(Math.round(typeof spectrumCfg.offsetPx === 'number' ? spectrumCfg.offsetPx : 0), -200, 400)
       const widgetSnapX = clamp(Math.round(typeof widgetCfg.snapOffsetX === 'number' ? widgetCfg.snapOffsetX : 0), -2400, 2400)
@@ -3965,6 +3982,36 @@ window.__ModuleLoader__.load({
           ),
         ),
 
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('widgetOpacity')),
+            h('div', { style: styles.hint }, t('widgetOpacityHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('widgetOpacity'),
+              min: 5,
+              max: 100,
+              step: 1,
+              value: widgetOpacityPct,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ widget: { opacity: clamp(Number(event.target.value) / 100, 0.05, 1) } })
+              },
+            }),
+            h(NumberField, {
+              value: widgetOpacityPct,
+              min: 5,
+              max: 100,
+              width: '44px',
+              suffix: t('percent'),
+              label: t('widgetOpacity'),
+              onCommit: (next) => { commit({ widget: { opacity: clamp(next / 100, 0.05, 1) } }) },
+            }),
+          ),
+        ),
+
         h('div', { style: styles.groupFooter },
           h('button', {
             type: 'button',
@@ -4107,6 +4154,37 @@ window.__ModuleLoader__.load({
               suffix: 'px',
               label: t('spectrumOffset'),
               onCommit: (next) => { commit({ spectrum: { offsetPx: next } }) },
+            }),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumGain')),
+            h('div', { style: styles.hint }, t('spectrumGainHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumGain'),
+              min: 30,
+              max: 300,
+              step: 5,
+              value: spectrumGain,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { gain: clamp(Math.round(Number(event.target.value)) / 100, 0.3, 3) } })
+              },
+            }),
+            h(NumberField, {
+              value: spectrumGain / 100,
+              min: 0.3,
+              max: 3,
+              step: 0.05,
+              width: '48px',
+              suffix: '×',
+              label: t('spectrumGain'),
+              onCommit: (next) => { commit({ spectrum: { gain: clamp(next, 0.3, 3) } }) },
             }),
           ),
         ),

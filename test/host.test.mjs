@@ -271,6 +271,21 @@ check('the step count clamps to 2', settings.spectrum.steps === 2, String(settin
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
   widget: { snapToComposer: true, snapOffsetX: 9999, snapOffsetY: -9999 },
 })))))
+check('the widget opacity ceiling defaults to opaque', settings.widget.opacity === 1, String(settings.widget.opacity))
+check('the spectrum amplitude defaults to 1', settings.spectrum.gain === 1, String(settings.spectrum.gain))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
+  widget: { opacity: 0.5 },
+  spectrum: { gain: 99 },
+})))))
+check('the widget opacity keeps a fraction', Math.abs(settings.widget.opacity - 0.5) < 1e-9, String(settings.widget.opacity))
+check('the spectrum amplitude clamps to 3', settings.spectrum.gain === 3, String(settings.spectrum.gain))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({ spectrum: { gain: 0.01 } })))))
+check('the spectrum amplitude clamps to 0.3', settings.spectrum.gain === 0.3, String(settings.spectrum.gain))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({ spectrum: { gain: 1.234 } })))))
+check('the spectrum amplitude keeps two decimals', settings.spectrum.gain === 1.23, String(settings.spectrum.gain))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
+  widget: { snapToComposer: true },
+})))))
 check('the widget can snap to the composer', settings.widget.snapToComposer === true)
 check('the snap offset clamps to 2400', settings.widget.snapOffsetX === 2400, String(settings.widget.snapOffsetX))
 check('the snap offset clamps to -2400', settings.widget.snapOffsetY === -2400, String(settings.widget.snapOffsetY))
@@ -363,6 +378,8 @@ check('reset restores the bar style', settings.spectrum.barStyle === 'bar', sett
 check('reset restores the corner radii', settings.spectrum.radiusHead === 3 && settings.spectrum.radiusTail === 3)
 check('reset restores the step count', settings.spectrum.steps === 3, String(settings.spectrum.steps))
 check('reset turns the composer snap off', settings.widget.snapToComposer === false)
+check('reset restores the widget opacity ceiling', settings.widget.opacity === 1, String(settings.widget.opacity))
+check('reset restores the spectrum amplitude', settings.spectrum.gain === 1, String(settings.spectrum.gain))
 check('reset restores the widget size', settings.widget.sizePct === 14, String(settings.widget.sizePct))
 check('reset restores the widget speed', settings.widget.speed === 1, String(settings.widget.speed))
 check('reset returns to the built-in clip', settings.clip === 'builtin', String(settings.clip))
