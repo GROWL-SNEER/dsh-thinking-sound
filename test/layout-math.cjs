@@ -168,20 +168,25 @@ const tinyTop = evaluate(topExpr, tiny, 'y')
 console.log(`60x60  css=(${tinyLeft.toFixed(2)}, ${tinyTop.toFixed(2)})  (clamped into the corner)${tinyLeft >= 2 ? '' : ' <-- NEGATIVE'}`)
 
 // ── the spectrum strip reuses the same maths ────────────────────────────
-// The row count follows the strip height (one row per ~14px), then the rows
-// must fill the strip without overflowing or collapsing.
+// The row count is a setting now, so the rows must fit whatever span and count
+// the user picks: one slot per row, each bar centred inside its slot.
 for (const viewport of viewports) {
-  for (const pct of [5, 30, 90]) {
-    const stripHeight = Math.min(Math.max(48, (pct / 100) * viewport.h), 0.92 * viewport.h)
-    const barCount = Math.min(44, Math.max(8, Math.round(stripHeight / 14)))
-    // Mirrors the rule in the component: gaps collapse on a short strip.
-    const gap = stripHeight > barCount * 3 ? 2 : 0
-    const barHeight = Math.max(1, (stripHeight - gap * (barCount - 1)) / barCount)
-    const total = barHeight * barCount + gap * (barCount - 1)
-    const fits = total <= stripHeight + 0.01 && barHeight > 0
-    if (!fits) failures += 1
-    if (pct === 30) {
-      console.log(`${viewport.w}x${viewport.h}  strip=${stripHeight.toFixed(1)}px  bars=${barCount}  row=${barHeight.toFixed(2)}px  total=${total.toFixed(2)}  ${fits ? 'fits' : 'OVERFLOW'}`)
+  for (const pct of [5, 30, 100]) {
+    const span = Math.max(48, viewport.h - 8)
+    const stripHeight = Math.max(48, Math.min(Math.round((span * pct) / 100), span))
+    for (const rowsSetting of [6, 34, 64]) {
+      // Mirrors the component: the pixel budget caps the row count.
+      const rows = Math.min(64, Math.max(6, Math.min(rowsSetting, Math.max(6, Math.floor(stripHeight)))))
+      const slot = stripHeight / rows
+      const barHeight = Math.max(1, Math.min(slot * 0.72, slot - 1))
+      const inset = Math.max(0, (slot - barHeight) / 2)
+      const topBarY = stripHeight - rows * slot + inset
+      const bottomBarY = stripHeight - slot + inset
+      const fits = barHeight > 0 && topBarY >= -0.01 && bottomBarY + barHeight <= stripHeight + 0.01
+      if (!fits) failures += 1
+      if (pct === 30 && rowsSetting === 34) {
+        console.log(`${viewport.w}x${viewport.h}  strip=${stripHeight}px  rows=${rows}  slot=${slot.toFixed(2)}  bar=${barHeight.toFixed(2)}  ${fits ? 'fits' : 'OVERFLOW'}`)
+      }
     }
   }
 }

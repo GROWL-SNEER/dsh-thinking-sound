@@ -182,6 +182,9 @@ check('widget starts unflipped', settings.widget.flipH === false && settings.wid
 check('the spectrum is shown by default', settings.spectrum.enabled === true)
 check('spectrum height defaults to 30%', settings.spectrum.maxHeightPct === 30, String(settings.spectrum.maxHeightPct))
 check('spectrum offset defaults to zero', settings.spectrum.offsetPx === 0, String(settings.spectrum.offsetPx))
+check('spectrum rows default to 34', settings.spectrum.bars === 34, String(settings.spectrum.bars))
+check('spectrum bar length defaults to 64px', settings.spectrum.barWidth === 64, String(settings.spectrum.barWidth))
+check('the spectrum has no gradient by default', settings.spectrum.gradient === false)
 check('spectrum colour defaults to white', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('spectrum opacity defaults to 70%', Math.abs(settings.spectrum.opacity - 0.7) < 1e-9, String(settings.spectrum.opacity))
 check('the spectrum does not follow the audio by default', settings.spectrum.followAudio === false)
@@ -233,12 +236,23 @@ settings = json(await call(routes, '/settings', request('POST', { 'content-type'
 check('the sidebar entry can be turned back on', settings.sidebar === true)
 
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
-  spectrum: { maxHeightPct: 99, offsetPx: 900, color: '#ABCDEF', opacity: 0.25 },
+  spectrum: { maxHeightPct: 999, offsetPx: 900, color: '#ABCDEF', opacity: 0.25 },
 })))))
-check('spectrum height clamps to 90%', settings.spectrum.maxHeightPct === 90, String(settings.spectrum.maxHeightPct))
+check('spectrum height clamps to 100%', settings.spectrum.maxHeightPct === 100, String(settings.spectrum.maxHeightPct))
 check('spectrum offset clamps to 400', settings.spectrum.offsetPx === 400, String(settings.spectrum.offsetPx))
 check('spectrum colour is lowercased and kept', settings.spectrum.color === '#abcdef', settings.spectrum.color)
 check('spectrum opacity keeps a fraction', Math.abs(settings.spectrum.opacity - 0.25) < 1e-9, String(settings.spectrum.opacity))
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
+  spectrum: { bars: 999, barWidth: 1, gradient: true },
+})))))
+check('spectrum rows clamp to 64', settings.spectrum.bars === 64, String(settings.spectrum.bars))
+check('spectrum bar length clamps to 4px', settings.spectrum.barWidth === 4, String(settings.spectrum.barWidth))
+check('the gradient can be turned on', settings.spectrum.gradient === true)
+settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
+  spectrum: { bars: 0, barWidth: 9999 },
+})))))
+check('spectrum rows clamp to 6', settings.spectrum.bars === 6, String(settings.spectrum.bars))
+check('spectrum bar length clamps to 200px', settings.spectrum.barWidth === 200, String(settings.spectrum.barWidth))
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
   spectrum: { maxHeightPct: 0, offsetPx: -999, color: 'red' },
 })))))
@@ -311,6 +325,9 @@ check('reset restores the spectrum', settings.spectrum.enabled === true && setti
 check('reset restores the spectrum offset', settings.spectrum.offsetPx === 0, String(settings.spectrum.offsetPx))
 check('reset restores the spectrum colour', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('reset turns the follow flag back off', settings.spectrum.followAudio === false)
+check('reset restores the spectrum rows', settings.spectrum.bars === 34, String(settings.spectrum.bars))
+check('reset restores the bar length', settings.spectrum.barWidth === 64, String(settings.spectrum.barWidth))
+check('reset turns the gradient back off', settings.spectrum.gradient === false)
 check('reset restores the widget size', settings.widget.sizePct === 14, String(settings.widget.sizePct))
 check('reset restores the widget speed', settings.widget.speed === 1, String(settings.widget.speed))
 check('reset returns to the built-in clip', settings.clip === 'builtin', String(settings.clip))
