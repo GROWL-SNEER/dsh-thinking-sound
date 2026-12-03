@@ -2540,11 +2540,12 @@ window.__ModuleLoader__.load({
       },
       /** The name of a component group: larger than a row label on purpose. */
       sectionTitle: {
-        paddingTop: '12px',
-        paddingBottom: '10px',
+        paddingTop: '14px',
+        paddingBottom: '12px',
         fontWeight: 700,
-        fontSize: '15px',
+        fontSize: '18px',
         letterSpacing: '0.01em',
+        lineHeight: '1.35',
         color: 'var(--dsw-alias-label-primary)',
       },
       /** Holds the preview control at the bottom of its own group. */
