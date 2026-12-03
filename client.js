@@ -39,7 +39,7 @@ window.__ModuleLoader__.load({
       title: 'Thinking song(dsh-thinking-sound)',
       autoPlay: 'Play automatically',
       autoPlayHint: 'Start the clip when the agent begins thinking and working.',
-      generalSection: 'Playback',
+      generalSection: 'Audio control',
       sidebarEntry: 'Sidebar entry',
       sidebarEntryHint: 'Show the Sound Set entry beside Settings in the left column.',
       spectrumSection: 'Spectrum',
@@ -133,7 +133,7 @@ window.__ModuleLoader__.load({
       autoPlayHint: '智能体开始思考与工作时自动播放音频。',
       sidebarEntry: '左侧栏入口',
       sidebarEntryHint: '在左侧栏「设置」旁显示 Sound Set 入口。',
-      generalSection: '播放',
+      generalSection: '音频控制',
       spectrumSection: '频谱',
       spectrumEnabled: '显示频谱',
       spectrumEnabledHint: '在对话左侧显示一条随音频跳动的频谱条。',
@@ -2056,7 +2056,7 @@ window.__ModuleLoader__.load({
             canvas.height = height
           }
           // Following the audio means the strip appears and disappears with the
-          // sound. Left off, it stays put and simply freezes when nothing plays.
+          // sound. Left off, it stays on screen at all times.
           const envelope = engine.envelope(volume)
           const opacity = previewOn || !following
             ? alpha
@@ -2066,9 +2066,6 @@ window.__ModuleLoader__.load({
             strip.style.opacity = String(opacity)
           }
           if (opacity <= 0.01) return
-          // Nothing to sample and nothing to show: keep the last frame instead
-          // of clearing it, so a stopped clip leaves the bars standing still.
-          if (!previewOn && !following && engine.playing !== true) return
 
           // The row count follows the span, so a taller strip keeps the same
           // visual density instead of stretching its bars.
@@ -2078,7 +2075,18 @@ window.__ModuleLoader__.load({
             cachedRanges = spectrumRanges(barCount)
           }
 
-          if (!previewOn) engine.spectrumInto(bins)
+          // A stopped clip drains the bars to their resting length rather than
+          // freezing them, and once they have settled there is nothing to draw.
+          const playing = previewOn || engine.playing === true
+          if (!playing) {
+            let highest = 0
+            for (let index = 0; index < barCount; index += 1) {
+              if (levels[index] > highest) highest = levels[index]
+            }
+            if (highest < 0.004) return
+          }
+
+          if (playing && !previewOn) engine.spectrumInto(bins)
           context2d.clearRect(0, 0, width, height)
           // A very short strip would spend more height on gaps than on bars, so
           // the rows tighten up instead of pushing each other off the top.
@@ -2086,8 +2094,11 @@ window.__ModuleLoader__.load({
           const barHeight = Math.max(1, (height - gap * (barCount - 1)) / barCount)
           context2d.fillStyle = color
           for (let index = 0; index < barCount; index += 1) {
-            let target
-            if (previewOn) {
+            let target = 0
+            if (!playing) {
+              // Drain to the minimum, so silence reads as a resting line.
+              target = 0
+            } else if (previewOn) {
               // Preview has no audio to read, so synthesise a lively pattern
               // that shows what the strip looks like while it is playing.
               const seconds = stamp * 0.001
@@ -2913,18 +2924,7 @@ window.__ModuleLoader__.load({
         error !== null ? h('p', { style: styles.error }, `${t('loadFailed')}: ${error}`) : null,
         notice !== '' ? h('p', { style: styles.error }, notice === 'blocked' ? t('blocked') : notice) : null,
 
-        h('div', { style: styles.row },
-          h('div', null,
-            h('div', { style: styles.label }, t('autoPlay')),
-            h('div', { style: styles.hint }, t('autoPlayHint')),
-          ),
-          h(Switch, {
-            checked: settings.autoPlay === true,
-            label: t('autoPlay'),
-            onChange: (next) => { commit({ autoPlay: next }) },
-          }),
-        ),
-
+        // A plugin-level entry point, not one of the three components.
         h('div', { style: styles.row },
           h('div', null,
             h('div', { style: styles.label }, t('sidebarEntry')),
@@ -2934,6 +2934,21 @@ window.__ModuleLoader__.load({
             checked: settings.sidebar !== false,
             label: t('sidebarEntry'),
             onChange: (next) => { commit({ sidebar: next }) },
+          }),
+        ),
+
+        h('div', { style: styles.divider }),
+        h('div', { style: styles.sectionTitle }, t('generalSection')),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('autoPlay')),
+            h('div', { style: styles.hint }, t('autoPlayHint')),
+          ),
+          h(Switch, {
+            checked: settings.autoPlay === true,
+            label: t('autoPlay'),
+            onChange: (next) => { commit({ autoPlay: next }) },
           }),
         ),
 
@@ -3137,8 +3152,6 @@ window.__ModuleLoader__.load({
               `${Math.round(clamp(settings.volume, 0, 1) * 100)}${t('percent')}`),
           ),
         ),
-
-        h('div', { style: styles.sectionTitle }, t('generalSection')),
 
         h('div', { style: styles.row },
           h('div', null,
