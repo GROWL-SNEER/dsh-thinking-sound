@@ -2004,8 +2004,20 @@ window.__ModuleLoader__.load({
      * or the composer.
      * @returns {object | null} the strip, or null when disabled.
      */
-    function SpectrumLayer() {
+    function SpectrumLayer(props) {
       const { settings } = useSettings()
+      // A strip beside the conversation makes no sense on the blank new-session
+      // screen, so it only appears once a Session is open.
+      const openSession = props.useSessions((list) => {
+        const byId = list && list.byId ? list.byId : null
+        if (byId === null) return false
+        for (const key of Object.keys(byId)) {
+          const row = byId[key]
+          const retained = row && row.retainedBy ? row.retainedBy.mainView : 0
+          if (typeof retained === 'number' && retained > 0) return true
+        }
+        return false
+      })
       const fallback = FALLBACK_SETTINGS.spectrum
       const cfg = settings !== null && settings.spectrum !== null && settings.spectrum !== undefined
         ? settings.spectrum
@@ -2022,6 +2034,9 @@ window.__ModuleLoader__.load({
       const volume = settings !== null && typeof settings.volume === 'number' ? clamp(settings.volume, 0, 1) : 1
       const following = cfg.followAudio === true
       const previewOn = useSpectrumPreview()
+      // The strip belongs to an open conversation; a preview still has to work
+      // from the blank new-session screen, where the user may be setting it up.
+      const visible = enabled && (openSession || previewOn)
 
       const stripRef = useRef(null)
       const canvasRef = useRef(null)
@@ -2044,7 +2059,7 @@ window.__ModuleLoader__.load({
       // conversation. Re-measure on resize and on a slow poll: collapsing the
       // column is animated and does not always fire a resize.
       useEffect(() => {
-        if (!enabled) return undefined
+        if (!visible) return undefined
         let reported = ''
         const measure = () => {
           const found = findSidebarColumn()
@@ -2088,11 +2103,11 @@ window.__ModuleLoader__.load({
           window.removeEventListener('resize', onResize)
           window.clearInterval(timer)
         }
-      }, [enabled])
+      }, [visible])
 
       // Draw loop: read the analyser, smooth each band, paint one row per band.
       useEffect(() => {
-        if (!enabled) return undefined
+        if (!visible) return undefined
         const strip = stripRef.current
         const canvas = canvasRef.current
         if (strip === null || canvas === null) return undefined
@@ -2209,9 +2224,9 @@ window.__ModuleLoader__.load({
         }
         frame = window.requestAnimationFrame(tick)
         return () => window.cancelAnimationFrame(frame)
-      }, [enabled, color, alpha, volume, heightPct, previewOn, following, barCount, barLengthPct, gradient])
+      }, [visible, color, alpha, volume, heightPct, previewOn, following, barCount, barLengthPct, gradient])
 
-      if (!enabled) return null
+      if (!visible) return null
 
       return h('div', {
         ref: stripRef,
@@ -2894,6 +2909,10 @@ window.__ModuleLoader__.load({
           fade: { ...current.fade, ...(patch.fade === undefined ? {} : patch.fade) },
           waitFade: { ...(current.waitFade || {}), ...(patch.waitFade === undefined ? {} : patch.waitFade) },
           widget: { ...(current.widget || {}), ...(patch.widget === undefined ? {} : patch.widget) },
+          // Without this the optimistic snapshot would carry ONLY the patched
+          // spectrum key, and every other field of the group would flash its
+          // default until the Host's merged answer arrived.
+          spectrum: { ...(current.spectrum || {}), ...(patch.spectrum === undefined ? {} : patch.spectrum) },
         }
         store.set(next, null)
         setNotice('')
