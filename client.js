@@ -48,7 +48,7 @@ window.__ModuleLoader__.load({
       spectrumBars: 'Rows',
       spectrumBarsHint: 'How many bars the strip holds; more rows fill the column more densely.',
       spectrumBarWidth: 'Bar length',
-      spectrumBarWidthHint: 'How far a bar may grow at full level.',
+      spectrumBarWidthHint: 'How far a bar may grow, as a share of the window width.',
       spectrumGradient: 'Fade towards the top',
       spectrumGradientHint: 'Softens the far end of the strip instead of ending it with a hard line.',
       spectrumFollow: 'Fade with the audio',
@@ -146,7 +146,7 @@ window.__ModuleLoader__.load({
       spectrumBars: '柱体数量',
       spectrumBarsHint: '频谱包含多少根柱子；越多越密，可铺满左侧。',
       spectrumBarWidth: '柱体长度',
-      spectrumBarWidthHint: '满幅时一根柱子能伸出的最大长度。',
+      spectrumBarWidthHint: '满幅时一根柱子能伸出的最大长度，按窗口宽度的百分比。',
       spectrumGradient: '顶部渐隐',
       spectrumGradientHint: '让频谱的远端柔和收尾，而不是一条硬边。',
       spectrumFollow: '跟随音频渐入渐出',
@@ -264,7 +264,7 @@ window.__ModuleLoader__.load({
         enabled: true,
         maxHeightPct: 30,
         bars: 34,
-        barWidth: 64,
+        barLengthPct: 4,
         offsetPx: 0,
         color: '#ffffff',
         opacity: 0.7,
@@ -1919,8 +1919,8 @@ window.__ModuleLoader__.load({
     /** Bounds of the two shape knobs the settings page exposes. */
     const MIN_SPECTRUM_BARS = 6
     const MAX_SPECTRUM_BARS = 64
-    const MIN_SPECTRUM_BAR_WIDTH = 4
-    const MAX_SPECTRUM_BAR_WIDTH = 200
+    const MIN_SPECTRUM_BAR_LENGTH = 1
+    const MAX_SPECTRUM_BAR_LENGTH = 25
     /** Repaint ceiling: the bars only need to look alive. */
     const SPECTRUM_MIN_FRAME_MS = 1000 / 30
     /** Bins worth drawing; the top of the range carries almost no music energy. */
@@ -1968,10 +1968,14 @@ window.__ModuleLoader__.load({
       for (const [via, start] of starts) {
         if (start === null || start === undefined) continue
         let node = start
+        let match = null
+        // Climb all the way and keep the outermost match: an inner scroll area
+        // also looks like a column, and stopping at the first hit made the
+        // measured span jump between runs.
         for (let depth = 0; depth < 8 && node !== null; depth += 1) {
           const rect = node.getBoundingClientRect()
           if (rect.width > 40 && rect.height > viewportHeight * 0.5 && rect.width < viewportWidth * 0.5) {
-            return {
+            match = {
               right: Math.round(rect.right),
               top: Math.round(rect.top),
               bottom: Math.round(rect.bottom),
@@ -1980,6 +1984,7 @@ window.__ModuleLoader__.load({
           }
           node = node.parentElement
         }
+        if (match !== null) return match
       }
       return null
     }
@@ -2003,7 +2008,7 @@ window.__ModuleLoader__.load({
       const enabled = cfg === null || cfg.enabled !== false
       const heightPct = clamp(Math.round(typeof cfg.maxHeightPct === 'number' ? cfg.maxHeightPct : fallback.maxHeightPct), 5, 100)
       const barCount = clamp(Math.round(typeof cfg.bars === 'number' ? cfg.bars : fallback.bars), 6, 64)
-      const barWidth = clamp(Math.round(typeof cfg.barWidth === 'number' ? cfg.barWidth : fallback.barWidth), 4, 200)
+      const barLengthPct = clamp(Math.round(typeof cfg.barLengthPct === 'number' ? cfg.barLengthPct : fallback.barLengthPct), 1, 25)
       const gradient = cfg.gradient === true
       const offsetPx = clamp(Math.round(typeof cfg.offsetPx === 'number' ? cfg.offsetPx : 0), -200, 400)
       const color = typeof cfg.color === 'string' ? cfg.color : fallback.color
@@ -2015,12 +2020,19 @@ window.__ModuleLoader__.load({
       const stripRef = useRef(null)
       const canvasRef = useRef(null)
       const [column, setColumn] = useState(null)
+      const [viewport, setViewport] = useState(() => ({
+        w: typeof window === 'undefined' ? 1440 : window.innerWidth,
+        h: typeof window === 'undefined' ? 900 : window.innerHeight,
+      }))
       const right = column === null ? 56 : column.right
       const top = column === null ? 0 : column.top
-      const bottom = column === null ? (typeof window === 'undefined' ? 800 : window.innerHeight) : column.bottom
+      const bottom = column === null ? viewport.h : column.bottom
       const span = Math.max(48, bottom - top - 8)
       const stripHeight = Math.max(48, Math.min(Math.round((span * heightPct) / 100), span))
       const centre = top + (bottom - top) / 2
+      // The bar length is a share of the window width, so the whole strip scales
+      // with the window instead of staying at a fixed pixel size.
+      const stripWidth = clamp(Math.round((viewport.w * barLengthPct) / 100), 8, 480)
 
       // Sit flush against the sidebar's right edge, at the left edge of the
       // conversation. Re-measure on resize and on a slow poll: collapsing the
@@ -2055,10 +2067,19 @@ window.__ModuleLoader__.load({
           }
         }
         measure()
-        window.addEventListener('resize', measure)
+        const onResize = () => {
+          setViewport((previous) => {
+            const w = window.innerWidth
+            const h = window.innerHeight
+            return previous.w === w && previous.h === h ? previous : { w, h }
+          })
+          measure()
+        }
+        onResize()
+        window.addEventListener('resize', onResize)
         const timer = window.setInterval(measure, 2000)
         return () => {
-          window.removeEventListener('resize', measure)
+          window.removeEventListener('resize', onResize)
           window.clearInterval(timer)
         }
       }, [enabled])
@@ -2182,7 +2203,7 @@ window.__ModuleLoader__.load({
         }
         frame = window.requestAnimationFrame(tick)
         return () => window.cancelAnimationFrame(frame)
-      }, [enabled, color, alpha, volume, heightPct, previewOn, following, barCount, barWidth, gradient])
+      }, [enabled, color, alpha, volume, heightPct, previewOn, following, barCount, barLengthPct, gradient])
 
       if (!enabled) return null
 
@@ -2195,7 +2216,7 @@ window.__ModuleLoader__.load({
           left: `${right + offsetPx}px`,
           top: `${centre}px`,
           transform: 'translateY(-50%)',
-          width: `${barWidth}px`,
+          width: `${stripWidth}px`,
           // The span is a share of the conversation column, so the rows can
           // never reach into the header or the composer.
           height: `${stripHeight}px`,
@@ -2765,6 +2786,15 @@ window.__ModuleLoader__.load({
               || (patch.widget.enabled !== undefined && accepted.widget.enabled !== patch.widget.enabled)
             setNotice(dropped ? t('hostStale') : '')
           }
+          // Same guard for the spectrum: an older backend re-stamps its defaults
+          // over `bars`/`barLengthPct`/`gradient`, which looked like a snap back.
+          if (patch.spectrum !== undefined && accepted !== null && accepted !== undefined && accepted.spectrum !== undefined) {
+            const keys = ['bars', 'barLengthPct', 'gradient', 'followAudio']
+            const spectrum = accepted.spectrum
+            const lost = keys.some((key) => patch.spectrum[key] !== undefined && spectrum[key] !== patch.spectrum[key])
+            if (lost) setNotice(t('hostStale'))
+            else setNotice('')
+          }
         } catch {
           setStatus('failed')
         }
@@ -2809,7 +2839,7 @@ window.__ModuleLoader__.load({
         : FALLBACK_SETTINGS.spectrum
       const spectrumPct = clamp(Math.round(typeof spectrumCfg.maxHeightPct === 'number' ? spectrumCfg.maxHeightPct : 30), 5, 100)
       const spectrumBars = clamp(Math.round(typeof spectrumCfg.bars === 'number' ? spectrumCfg.bars : 34), 6, 64)
-      const spectrumBarWidth = clamp(Math.round(typeof spectrumCfg.barWidth === 'number' ? spectrumCfg.barWidth : 64), 4, 200)
+      const spectrumBarLength = clamp(Math.round(typeof spectrumCfg.barLengthPct === 'number' ? spectrumCfg.barLengthPct : 4), 1, 25)
       const spectrumOffset = clamp(Math.round(typeof spectrumCfg.offsetPx === 'number' ? spectrumCfg.offsetPx : 0), -200, 400)
       const spectrumColor = typeof spectrumCfg.color === 'string' ? spectrumCfg.color : '#ffffff'
       const spectrumOpacity = Math.round(clamp(typeof spectrumCfg.opacity === 'number' ? spectrumCfg.opacity : 0.7, 0, 1) * 100)
@@ -3469,17 +3499,17 @@ window.__ModuleLoader__.load({
             h('input', {
               type: 'range',
               'aria-label': t('spectrumBarWidth'),
-              min: 4,
-              max: 200,
-              step: 2,
-              value: spectrumBarWidth,
+              min: 1,
+              max: 25,
+              step: 1,
+              value: spectrumBarLength,
               style: styles.range,
               onChange: (event) => {
-                commit({ spectrum: { barWidth: clamp(Math.round(Number(event.target.value)), 4, 200) } })
+                commit({ spectrum: { barLengthPct: clamp(Math.round(Number(event.target.value)), 1, 25) } })
               },
             }),
             h('span', { style: { ...styles.muted, width: '52px', textAlign: 'right' } },
-              `${spectrumBarWidth}px`),
+              `${spectrumBarLength}${t('percent')}`),
           ),
         ),
 

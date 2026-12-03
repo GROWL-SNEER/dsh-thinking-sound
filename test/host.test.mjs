@@ -183,7 +183,7 @@ check('the spectrum is shown by default', settings.spectrum.enabled === true)
 check('spectrum height defaults to 30%', settings.spectrum.maxHeightPct === 30, String(settings.spectrum.maxHeightPct))
 check('spectrum offset defaults to zero', settings.spectrum.offsetPx === 0, String(settings.spectrum.offsetPx))
 check('spectrum rows default to 34', settings.spectrum.bars === 34, String(settings.spectrum.bars))
-check('spectrum bar length defaults to 64px', settings.spectrum.barWidth === 64, String(settings.spectrum.barWidth))
+check('spectrum bar length defaults to 4%', settings.spectrum.barLengthPct === 4, String(settings.spectrum.barLengthPct))
 check('the spectrum has no gradient by default', settings.spectrum.gradient === false)
 check('spectrum colour defaults to white', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('spectrum opacity defaults to 70%', Math.abs(settings.spectrum.opacity - 0.7) < 1e-9, String(settings.spectrum.opacity))
@@ -243,16 +243,16 @@ check('spectrum offset clamps to 400', settings.spectrum.offsetPx === 400, Strin
 check('spectrum colour is lowercased and kept', settings.spectrum.color === '#abcdef', settings.spectrum.color)
 check('spectrum opacity keeps a fraction', Math.abs(settings.spectrum.opacity - 0.25) < 1e-9, String(settings.spectrum.opacity))
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
-  spectrum: { bars: 999, barWidth: 1, gradient: true },
+  spectrum: { bars: 999, barLengthPct: 1, gradient: true },
 })))))
 check('spectrum rows clamp to 64', settings.spectrum.bars === 64, String(settings.spectrum.bars))
-check('spectrum bar length clamps to 4px', settings.spectrum.barWidth === 4, String(settings.spectrum.barWidth))
+check('spectrum bar length clamps to 1%', settings.spectrum.barLengthPct === 1, String(settings.spectrum.barLengthPct))
 check('the gradient can be turned on', settings.spectrum.gradient === true)
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
-  spectrum: { bars: 0, barWidth: 9999 },
+  spectrum: { bars: 0, barLengthPct: 9999 },
 })))))
 check('spectrum rows clamp to 6', settings.spectrum.bars === 6, String(settings.spectrum.bars))
-check('spectrum bar length clamps to 200px', settings.spectrum.barWidth === 200, String(settings.spectrum.barWidth))
+check('spectrum bar length clamps to 25%', settings.spectrum.barLengthPct === 25, String(settings.spectrum.barLengthPct))
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
   spectrum: { maxHeightPct: 0, offsetPx: -999, color: 'red' },
 })))))
@@ -326,7 +326,7 @@ check('reset restores the spectrum offset', settings.spectrum.offsetPx === 0, St
 check('reset restores the spectrum colour', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('reset turns the follow flag back off', settings.spectrum.followAudio === false)
 check('reset restores the spectrum rows', settings.spectrum.bars === 34, String(settings.spectrum.bars))
-check('reset restores the bar length', settings.spectrum.barWidth === 64, String(settings.spectrum.barWidth))
+check('reset restores the bar length', settings.spectrum.barLengthPct === 4, String(settings.spectrum.barLengthPct))
 check('reset turns the gradient back off', settings.spectrum.gradient === false)
 check('reset restores the widget size', settings.widget.sizePct === 14, String(settings.widget.sizePct))
 check('reset restores the widget speed', settings.widget.speed === 1, String(settings.widget.speed))

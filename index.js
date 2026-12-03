@@ -80,9 +80,9 @@ function defaultSettings() {
       enabled: true,
       // Vertical span as a share of the conversation column.
       maxHeightPct: 30,
-      // Rows and the longest a row may grow.
+      // Rows and the longest a row may grow (as a share of the window width).
       bars: 34,
-      barWidth: 64,
+      barLengthPct: 4,
       // Nudge from the sidebar's right edge.
       offsetPx: 0,
       color: '#ffffff',
@@ -121,8 +121,8 @@ const MAX_SPECTRUM_PCT = 100
 /** Row count and bar length of the spectrum strip. */
 const MIN_SPECTRUM_BARS = 6
 const MAX_SPECTRUM_BARS = 64
-const MIN_SPECTRUM_BAR_WIDTH = 4
-const MAX_SPECTRUM_BAR_WIDTH = 200
+const MIN_SPECTRUM_BAR_LENGTH = 1
+const MAX_SPECTRUM_BAR_LENGTH = 25
 /** Nudge from the sidebar edge, in CSS pixels. */
 const MIN_SPECTRUM_OFFSET = -200
 const MAX_SPECTRUM_OFFSET = 400
@@ -249,7 +249,8 @@ function normalizeSettings(input, customClip, customWidget) {
       maxHeightPct: clampNumber(spectrum.maxHeightPct, MIN_SPECTRUM_PCT, MAX_SPECTRUM_PCT, base.spectrum.maxHeightPct),
       offsetPx: clampNumber(spectrum.offsetPx, MIN_SPECTRUM_OFFSET, MAX_SPECTRUM_OFFSET, base.spectrum.offsetPx),
       bars: clampNumber(spectrum.bars, MIN_SPECTRUM_BARS, MAX_SPECTRUM_BARS, base.spectrum.bars),
-      barWidth: clampNumber(spectrum.barWidth, MIN_SPECTRUM_BAR_WIDTH, MAX_SPECTRUM_BAR_WIDTH, base.spectrum.barWidth),
+      // Bar length is a share of the window width, so the strip scales with it.
+      barLengthPct: clampNumber(spectrum.barLengthPct, MIN_SPECTRUM_BAR_LENGTH, MAX_SPECTRUM_BAR_LENGTH, base.spectrum.barLengthPct),
       color: normalizeColor(spectrum.color, base.spectrum.color),
       // Opacity is a fraction, so it must not be rounded to 0 or 1.
       opacity: clampFraction(spectrum.opacity, base.spectrum.opacity),
