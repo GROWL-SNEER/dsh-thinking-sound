@@ -79,26 +79,26 @@ function defaultSettings() {
     spectrum: {
       enabled: true,
       // Vertical span as a share of the conversation column.
-      maxHeightPct: 30,
+      maxHeightPct: 91,
       // Rows and the longest a row may grow (as a share of the window width).
-      bars: 34,
-      barLengthPct: 4,
+      bars: 49,
+      barLengthPct: 10,
       // Nudge from the sidebar's right edge, and up or down the column.
       offsetPx: 0,
-      offsetYPx: 0,
-      color: '#ffffff',
-      opacity: 0.7,
+      offsetYPx: 38,
+      color: '#383838',
+      opacity: 0.4,
       // Off by default: the strip stays put and drains when nothing plays.
       followAudio: false,
       // Multiplier on the level, so bars can travel further.
-      gain: 1,
+      gain: 2,
       // Fade the far end of the strip (the old "gradient" option).
       softEnd: false,
-      // Two-colour gradient along the strip, off by default.
-      gradient: false,
-      gradientDirection: 'down',
-      gradientFrom: '#ffffff',
-      gradientTo: '#8ab4ff',
+      // Two-colour gradient along the strip.
+      gradient: true,
+      gradientDirection: 'middle',
+      gradientFrom: '#141414',
+      gradientTo: '#5c5c5c',
       // Corner radii of the solid bar: head is the growing end, tail the base.
       radiusHead: 3,
       radiusTail: 3,
@@ -107,24 +107,24 @@ function defaultSettings() {
       enabled: true,
       // Percentage of the viewport's shorter side: the widget scales with the
       // window instead of being pinned to a pixel size.
-      sizePct: 14,
-      x: 0.282,
-      y: 0.9277,
+      sizePct: 15,
+      x: 0.956,
+      y: 0.075,
       // Clip aspect (width / height), learned from the video itself.
       aspect: 1,
       // Playback multiplier for the widget clip.
-      speed: 1,
+      speed: 1.5,
       flipH: false,
       flipV: false,
       keyed: true,
       video: 'builtin',
       custom: null,
       // Highest opacity the widget may reach.
-      opacity: 1,
+      opacity: 0.4,
       // Follow the composer's top edge instead of the free position.
-      snapToComposer: false,
-      snapOffsetX: 0,
-      snapOffsetY: 0,
+      snapToComposer: true,
+      snapOffsetX: 783,
+      snapOffsetY: -8,
     },
   }
 }
