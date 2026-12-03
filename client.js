@@ -26,6 +26,17 @@ window.__ModuleLoader__.load({
     const NS = 'thinkingSound'
     const BASE = '/dsh-thinking-sound'
     const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+    /** Window slot holding the conversation anchor, shared across generations. */
+    const ANCHOR_KEY = '__dshThinkingSoundAnchor'
+    /**
+     * How long the conversation may be absent before playback is released.
+     *
+     * Switching Sessions, opening a dialog or swapping the main panel all unmount
+     * and remount the composer subtree for a moment. Stopping on the first frame
+     * of absence would cut the clip during a switch between two working Sessions,
+     * so the anchor waits out this window before it reports the view as gone.
+     */
+    const CONVERSATION_GRACE_MS = 450
     /** Window slot holding the live engine, shared across module generations. */
     const ENGINE_KEY = '__dshThinkingSoundEngine'
     /** Where a replaced generation leaves its playback position for the next. */
@@ -38,7 +49,7 @@ window.__ModuleLoader__.load({
     const en = {
       title: 'Thinking song(dsh-thinking-sound)',
       autoPlay: 'Play automatically',
-      autoPlayHint: 'Start the clip when the agent begins thinking and working.',
+      autoPlayHint: 'Start the clip when the agent begins thinking and working; leaving the conversation fades it out.',
       generalSection: 'Audio control',
       sidebarEntry: 'Sidebar entry',
       sidebarEntryHint: 'Show the Sound Set entry beside Settings in the left column.',
@@ -163,7 +174,7 @@ window.__ModuleLoader__.load({
     const zh = {
       title: '思考时歌唱(dsh-thinking-sound)',
       autoPlay: '自动播放',
-      autoPlayHint: '智能体开始思考与工作时自动播放音频。',
+      autoPlayHint: '智能体开始思考与工作时自动播放音频；离开会话页时会淡出停止。',
       sidebarEntry: '左侧栏入口',
       sidebarEntryHint: '在左侧栏「设置」旁显示 Sound Set 入口。',
       generalSection: '音频控制',
@@ -1424,6 +1435,155 @@ window.__ModuleLoader__.load({
 
     const engine = adoptEngine()
 
+    // ---- conversation anchor ----
+
+    /**
+     * Tracks whether a Session's conversation is actually on screen.
+     *
+     * The shell keeps a Session retained after you navigate away, so retention
+     * alone cannot tell "this Session is displayed" from "this Session still
+     * exists". A zero-render anchor registered inside the conversation panel
+     * reports its own mount state instead: it mounts with the composer, receives
+     * the displayed `sessionId`, and unmounts when another main panel is shown.
+     *
+     * The grace window is what keeps a Session switch seamless: the anchor may
+     * unmount and remount within a few frames, and playback must not notice.
+     */
+    function createConversationAnchor() {
+      const state = { visible: false, sessionId: '', seen: false }
+      const listeners = new Set()
+      let timer = 0
+
+      const publish = (visible, sessionId, seen) => {
+        if (state.visible === visible && state.sessionId === sessionId && state.seen === seen) return
+        state.visible = visible
+        state.sessionId = sessionId
+        state.seen = seen
+        for (const listener of [...listeners]) {
+          try {
+            listener()
+          } catch {
+            // A broken subscriber must not freeze the audio state machine.
+          }
+        }
+      }
+
+      const store = {
+        /** @returns {{visible: boolean, sessionId: string, seen: boolean}} the current state. */
+        snapshot() {
+          return { visible: state.visible, sessionId: state.sessionId, seen: state.seen }
+        },
+        /** @param {() => void} listener called on every change. @returns {() => void} unsubscribe. */
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        /** The conversation subtree mounted: it is on screen from this moment. */
+        enter(sessionId) {
+          if (timer !== 0) {
+            clearTimeout(timer)
+            timer = 0
+          }
+          publish(true, typeof sessionId === 'string' ? sessionId : '', true)
+        },
+        /** The composer re-rendered for another Session: same view, new subject. */
+        retarget(sessionId) {
+          if (!state.visible) return
+          const next = typeof sessionId === 'string' ? sessionId : ''
+          if (next === '' || next === state.sessionId) return
+          publish(true, next, true)
+        },
+        /** The subtree unmounted: the view is gone once the grace window passes. */
+        leave() {
+          if (timer !== 0) clearTimeout(timer)
+          timer = setTimeout(() => {
+            timer = 0
+            publish(false, '', state.seen)
+          }, CONVERSATION_GRACE_MS)
+        },
+        /** Test seam: drop timers and return to the untouched state. */
+        reset() {
+          if (timer !== 0) {
+            clearTimeout(timer)
+            timer = 0
+          }
+          state.visible = false
+          state.sessionId = ''
+          state.seen = false
+          listeners.clear()
+        },
+      }
+      return store
+    }
+
+    const conversationAnchor = (() => {
+      const existing = window[ANCHOR_KEY]
+      if (existing !== undefined && typeof existing.enter === 'function') return existing
+      const created = createConversationAnchor()
+      window[ANCHOR_KEY] = created
+      return created
+    })()
+
+    /**
+     * Subscribe a component to the anchor state.
+     * @returns {{visible: boolean, sessionId: string, seen: boolean}} the state.
+     */
+    function useConversationAnchor() {
+      const [state, setState] = useState(() => conversationAnchor.snapshot())
+      useEffect(() => {
+        const sync = () => setState(conversationAnchor.snapshot())
+        sync()
+        return conversationAnchor.subscribe(sync)
+      }, [])
+      return state
+    }
+
+    /**
+     * Which Session is on screen, with a fallback for Hosts that never mount the
+     * composer slot this anchor lives in.
+     *
+     * Once the anchor has been seen, it is authoritative. Before that — an older
+     * shell, or a page that has not opened a conversation yet — the retained
+     * Session is used, which is what the plugin did before the anchor existed.
+     * @param {object} props slot props carrying the Session selectors.
+     * @returns {{visible: boolean, sessionId: string}} the resolved subject.
+     */
+    function useConversationSubject(props) {
+      const anchor = useConversationAnchor()
+      const retainedId = props.useSessions((list) => {
+        const byId = list && list.byId ? list.byId : null
+        if (byId === null) return ''
+        for (const key of Object.keys(byId)) {
+          const row = byId[key]
+          const held = row && row.retainedBy ? row.retainedBy.mainView : 0
+          if (typeof held === 'number' && held > 0) return String(row.id === undefined ? key : row.id)
+        }
+        return ''
+      })
+      if (anchor.seen) return { visible: anchor.visible, sessionId: anchor.sessionId }
+      return { visible: retainedId !== '', sessionId: retainedId }
+    }
+
+    /**
+     * Zero-render anchor inside the conversation panel.
+     *
+     * Mounting is the signal: while it is mounted a Session's conversation is on
+     * screen, and its `sessionId` names that Session.
+     * @param {object} props slot props, including the displayed `sessionId`.
+     * @returns {null} renders nothing.
+     */
+    function ConversationAnchor(props) {
+      const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+      useEffect(() => {
+        conversationAnchor.enter(sessionId)
+        return () => conversationAnchor.leave()
+      }, [])
+      useEffect(() => {
+        conversationAnchor.retarget(sessionId)
+      }, [sessionId])
+      return null
+    }
+
     // ---- tracker ----
 
     /**
@@ -1433,18 +1593,13 @@ window.__ModuleLoader__.load({
      */
     function ActivityTracker(props) {
       const { settings } = useSettings()
-      const mainId = props.useSessions((list) => {
-        const byId = list && list.byId ? list.byId : null
-        if (byId === null) return ''
-        for (const key of Object.keys(byId)) {
-          const row = byId[key]
-          const retained = row && row.retainedBy ? row.retainedBy.mainView : 0
-          if (typeof retained === 'number' && retained > 0) return String(row.id === undefined ? key : row.id)
-        }
-        return ''
-      })
+      // The displayed Session comes from the conversation anchor, not from
+      // retention: a Session stays retained after you navigate away, and audio
+      // must not keep playing over the Plugins page.
+      const subject = useConversationSubject(props)
+      const mainId = subject.sessionId
       const running = props.useSessionStatus((statuses) => {
-        if (mainId === '') return false
+        if (mainId === '' || !subject.visible) return false
         const status = statuses.get(mainId)
         return status !== undefined && status.running === true
       })
@@ -1455,6 +1610,10 @@ window.__ModuleLoader__.load({
       })
       useEffect(() => {
         if (settings === null) return
+        // `running` already carries the visibility gate, so leaving the
+        // conversation releases the clip through the normal stop path: the
+        // configured fade still applies, and a switch between two working
+        // Sessions never passes through a stopped state.
         engine.sync({ settings, running, waiting, mainId })
       }, [settings, running, waiting, mainId])
       useEffect(() => {
@@ -2255,16 +2414,7 @@ window.__ModuleLoader__.load({
       const { settings } = useSettings()
       // A strip beside the conversation makes no sense on the blank new-session
       // screen, so it only appears once a Session is open.
-      const openSession = props.useSessions((list) => {
-        const byId = list && list.byId ? list.byId : null
-        if (byId === null) return false
-        for (const key of Object.keys(byId)) {
-          const row = byId[key]
-          const retained = row && row.retainedBy ? row.retainedBy.mainView : 0
-          if (typeof retained === 'number' && retained > 0) return true
-        }
-        return false
-      })
+      const openSession = useConversationSubject(props).visible
       const fallback = FALLBACK_SETTINGS.spectrum
       const cfg = settings !== null && settings.spectrum !== null && settings.spectrum !== undefined
         ? settings.spectrum
@@ -4481,6 +4631,12 @@ window.__ModuleLoader__.load({
           id: 'thinking-sound.tracker',
           order: 30,
         }, ActivityTracker))
+        // Lives inside the conversation panel: its mount state is the only
+        // reliable "this Session is on screen" signal the shell offers.
+        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+          name: 'conversation.input.left',
+          id: 'thinking-sound.anchor',
+        }, ConversationAnchor))
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay',
           id: 'thinking-sound.widget',

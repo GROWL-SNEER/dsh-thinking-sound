@@ -211,6 +211,45 @@ check('registers the Sound Set dialog in the frame overlay', registrations.some(
 check('registers the spectrum layer', registrations.some((entry) => entry.name === 'shell.overlay' && entry.id === 'thinking-sound.spectrum'))
 check('still registers the widget layer and tracker', registrations.some((entry) => entry.id === 'thinking-sound.widget') && registrations.some((entry) => entry.id === 'thinking-sound.tracker'))
 check('still registers the bundle configuration page', registrations.some((entry) => entry.name === 'plugins.bundle.config' && entry.key === 'dsh-thinking-sound'))
+
+// ── 1b. the conversation anchor decides what "on screen" means ──────────
+check('registers the anchor inside the conversation panel', registrations.some((entry) => entry.name === 'conversation.input.left' && entry.id === 'thinking-sound.anchor'))
+const anchor = globalThis.window.__dshThinkingSoundAnchor
+check('the anchor is published on the page', anchor !== undefined && typeof anchor.enter === 'function')
+
+anchor.reset()
+const anchorTrace = []
+const stopAnchorTrace = anchor.subscribe(() => { anchorTrace.push(anchor.snapshot()) })
+anchor.enter('session-a')
+check('the anchor reports the displayed Session', anchor.snapshot().visible === true && anchor.snapshot().sessionId === 'session-a', JSON.stringify(anchor.snapshot()))
+anchor.retarget('session-b')
+check('switching Session keeps the view on screen', anchor.snapshot().visible === true && anchor.snapshot().sessionId === 'session-b', JSON.stringify(anchor.snapshot()))
+
+// A switch that remounts the composer must not pass through an invisible frame.
+anchor.reset()
+anchor.subscribe(() => {})
+const blinkTrace = []
+const stopBlink = anchor.subscribe(() => { blinkTrace.push(anchor.snapshot().visible) })
+anchor.enter('session-c')
+anchor.leave()
+anchor.enter('session-d')
+await wait(700)
+stopBlink()
+check('a quick switch never reports the view as gone', blinkTrace.every((value) => value === true), JSON.stringify(blinkTrace))
+check('the quick switch lands on the new Session', anchor.snapshot().visible === true && anchor.snapshot().sessionId === 'session-d', JSON.stringify(anchor.snapshot()))
+
+// Actually leaving — the plugins page — must release the view.
+anchor.reset()
+anchor.enter('session-e')
+anchor.leave()
+check('leaving is not instant during the grace window', anchor.snapshot().visible === true)
+await wait(700)
+check('leaving releases the view after the grace window', anchor.snapshot().visible === false, JSON.stringify(anchor.snapshot()))
+check('the released view names no Session', anchor.snapshot().sessionId === '')
+anchor.enter('session-f')
+check('coming back re-acquires the view', anchor.snapshot().visible === true && anchor.snapshot().sessionId === 'session-f')
+stopAnchorTrace()
+anchor.reset()
 check('silent engine reports level 0', engine.currentLevel() === 0)
 let observed = 0
 const stopObserving = engine.observe(() => { observed += 1 })
