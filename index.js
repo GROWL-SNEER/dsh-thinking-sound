@@ -78,8 +78,10 @@ function defaultSettings() {
     custom: null,
     spectrum: {
       enabled: true,
-      // Height cap as a share of the window height.
-      maxHeightPct: 16,
+      // Vertical span as a share of the window height.
+      maxHeightPct: 30,
+      // Nudge from the sidebar's right edge.
+      offsetPx: 0,
       color: '#ffffff',
       opacity: 0.7,
     },
@@ -106,9 +108,12 @@ function defaultSettings() {
 /** Widget size bounds, as a percentage of the viewport's shorter side. */
 const MIN_WIDGET_PCT = 2
 const MAX_WIDGET_PCT = 60
-/** The spectrum strip is capped in percent of the window height. */
-const MIN_SPECTRUM_PCT = 2
-const MAX_SPECTRUM_PCT = 40
+/** The spectrum strip spans this share of the window height. */
+const MIN_SPECTRUM_PCT = 5
+const MAX_SPECTRUM_PCT = 90
+/** Nudge from the sidebar edge, in CSS pixels. */
+const MIN_SPECTRUM_OFFSET = -200
+const MAX_SPECTRUM_OFFSET = 400
 /** Only six-digit hex colours are stored; anything else falls back to default. */
 const COLOR_PATTERN = /^#[0-9a-f]{6}$/
 
@@ -230,6 +235,7 @@ function normalizeSettings(input, customClip, customWidget) {
     spectrum: {
       enabled: typeof spectrum.enabled === 'boolean' ? spectrum.enabled : base.spectrum.enabled,
       maxHeightPct: clampNumber(spectrum.maxHeightPct, MIN_SPECTRUM_PCT, MAX_SPECTRUM_PCT, base.spectrum.maxHeightPct),
+      offsetPx: clampNumber(spectrum.offsetPx, MIN_SPECTRUM_OFFSET, MAX_SPECTRUM_OFFSET, base.spectrum.offsetPx),
       color: normalizeColor(spectrum.color, base.spectrum.color),
       // Opacity is a fraction, so it must not be rounded to 0 or 1.
       opacity: clampFraction(spectrum.opacity, base.spectrum.opacity),

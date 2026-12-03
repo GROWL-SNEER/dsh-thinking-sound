@@ -168,20 +168,20 @@ const tinyTop = evaluate(topExpr, tiny, 'y')
 console.log(`60x60  css=(${tinyLeft.toFixed(2)}, ${tinyTop.toFixed(2)})  (clamped into the corner)${tinyLeft >= 2 ? '' : ' <-- NEGATIVE'}`)
 
 // ── the spectrum strip reuses the same maths ────────────────────────────
-// 22 bars, 2px gaps: the rows must fill the strip without overflowing or
-// collapsing, at any height the setting can produce.
-const SPECTRUM_BARS = 22
+// The row count follows the strip height (one row per ~14px), then the rows
+// must fill the strip without overflowing or collapsing.
 for (const viewport of viewports) {
-  for (const pct of [2, 16, 40]) {
-    const stripHeight = Math.min(Math.max(48, (pct / 100) * viewport.h), 0.6 * viewport.h)
+  for (const pct of [5, 30, 90]) {
+    const stripHeight = Math.min(Math.max(48, (pct / 100) * viewport.h), 0.92 * viewport.h)
+    const barCount = Math.min(44, Math.max(8, Math.round(stripHeight / 14)))
     // Mirrors the rule in the component: gaps collapse on a short strip.
-    const gap = stripHeight > SPECTRUM_BARS * 3 ? 2 : 0
-    const barHeight = Math.max(1, (stripHeight - gap * (SPECTRUM_BARS - 1)) / SPECTRUM_BARS)
-    const total = barHeight * SPECTRUM_BARS + gap * (SPECTRUM_BARS - 1)
+    const gap = stripHeight > barCount * 3 ? 2 : 0
+    const barHeight = Math.max(1, (stripHeight - gap * (barCount - 1)) / barCount)
+    const total = barHeight * barCount + gap * (barCount - 1)
     const fits = total <= stripHeight + 0.01 && barHeight > 0
     if (!fits) failures += 1
-    if (pct === 16) {
-      console.log(`${viewport.w}x${viewport.h}  strip=${stripHeight.toFixed(1)}px  bar=${barHeight.toFixed(2)}px  total=${total.toFixed(2)}  ${fits ? 'fits' : 'OVERFLOW'}`)
+    if (pct === 30) {
+      console.log(`${viewport.w}x${viewport.h}  strip=${stripHeight.toFixed(1)}px  bars=${barCount}  row=${barHeight.toFixed(2)}px  total=${total.toFixed(2)}  ${fits ? 'fits' : 'OVERFLOW'}`)
     }
   }
 }

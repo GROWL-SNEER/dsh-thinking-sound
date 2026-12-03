@@ -180,7 +180,8 @@ check('widget keys its background by default', settings.widget.keyed === true)
 check('widget uses the built-in video', settings.widget.video === 'builtin')
 check('widget starts unflipped', settings.widget.flipH === false && settings.widget.flipV === false)
 check('the spectrum is shown by default', settings.spectrum.enabled === true)
-check('spectrum height defaults to 16%', settings.spectrum.maxHeightPct === 16, String(settings.spectrum.maxHeightPct))
+check('spectrum height defaults to 30%', settings.spectrum.maxHeightPct === 30, String(settings.spectrum.maxHeightPct))
+check('spectrum offset defaults to zero', settings.spectrum.offsetPx === 0, String(settings.spectrum.offsetPx))
 check('spectrum colour defaults to white', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('spectrum opacity defaults to 70%', Math.abs(settings.spectrum.opacity - 0.7) < 1e-9, String(settings.spectrum.opacity))
 
@@ -231,15 +232,17 @@ settings = json(await call(routes, '/settings', request('POST', { 'content-type'
 check('the sidebar entry can be turned back on', settings.sidebar === true)
 
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
-  spectrum: { maxHeightPct: 99, color: '#ABCDEF', opacity: 0.25 },
+  spectrum: { maxHeightPct: 99, offsetPx: 900, color: '#ABCDEF', opacity: 0.25 },
 })))))
-check('spectrum height clamps to 40%', settings.spectrum.maxHeightPct === 40, String(settings.spectrum.maxHeightPct))
+check('spectrum height clamps to 90%', settings.spectrum.maxHeightPct === 90, String(settings.spectrum.maxHeightPct))
+check('spectrum offset clamps to 400', settings.spectrum.offsetPx === 400, String(settings.spectrum.offsetPx))
 check('spectrum colour is lowercased and kept', settings.spectrum.color === '#abcdef', settings.spectrum.color)
 check('spectrum opacity keeps a fraction', Math.abs(settings.spectrum.opacity - 0.25) < 1e-9, String(settings.spectrum.opacity))
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({
-  spectrum: { maxHeightPct: 0, color: 'red' },
+  spectrum: { maxHeightPct: 0, offsetPx: -999, color: 'red' },
 })))))
-check('spectrum height clamps to 2%', settings.spectrum.maxHeightPct === 2, String(settings.spectrum.maxHeightPct))
+check('spectrum height clamps to 5%', settings.spectrum.maxHeightPct === 5, String(settings.spectrum.maxHeightPct))
+check('spectrum offset clamps to -200', settings.spectrum.offsetPx === -200, String(settings.spectrum.offsetPx))
 check('an invalid colour falls back to white', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('a partial spectrum patch keeps the opacity', Math.abs(settings.spectrum.opacity - 0.25) < 1e-9, String(settings.spectrum.opacity))
 settings = json(await call(routes, '/settings', request('POST', { 'content-type': 'application/json' }, Buffer.from(JSON.stringify({ spectrum: { enabled: false } })))))
@@ -299,8 +302,9 @@ check('reset restores min play 3000ms', settings.minPlayMs.builtin === 3000)
 check('reset restores the waiting fade mode', settings.waitFade.mode === 'custom')
 check('reset restores the waiting fade durations', settings.waitFade.inMs === 1000 && settings.waitFade.outMs === 2000)
 check('reset restores the volume', settings.volume === 0.5, String(settings.volume))
-check('reset restores the spectrum', settings.spectrum.enabled === true && settings.spectrum.maxHeightPct === 16,
+check('reset restores the spectrum', settings.spectrum.enabled === true && settings.spectrum.maxHeightPct === 30,
   `${settings.spectrum.enabled} / ${settings.spectrum.maxHeightPct}`)
+check('reset restores the spectrum offset', settings.spectrum.offsetPx === 0, String(settings.spectrum.offsetPx))
 check('reset restores the spectrum colour', settings.spectrum.color === '#ffffff', settings.spectrum.color)
 check('reset restores the widget size', settings.widget.sizePct === 14, String(settings.widget.sizePct))
 check('reset restores the widget speed', settings.widget.speed === 1, String(settings.widget.speed))

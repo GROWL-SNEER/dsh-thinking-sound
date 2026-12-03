@@ -44,8 +44,10 @@ window.__ModuleLoader__.load({
       spectrumSection: 'Spectrum',
       spectrumEnabled: 'Show the spectrum',
       spectrumEnabledHint: 'A strip beside the conversation that follows the playing clip.',
-      spectrumHeight: 'Maximum height',
-      spectrumHeightHint: 'Share of the window height the strip may occupy.',
+      spectrumHeight: 'Vertical span',
+      spectrumHeightHint: 'How far the strip reaches from top to bottom, as a share of the window height.',
+      spectrumOffset: 'Horizontal offset',
+      spectrumOffsetHint: 'Nudge the strip right or left from the edge of the sidebar.',
       spectrumColor: 'Colour',
       spectrumColorHint: 'Bar colour; white is barely visible on a light theme.',
       spectrumOpacity: 'Opacity',
@@ -129,8 +131,10 @@ window.__ModuleLoader__.load({
       spectrumSection: '频谱',
       spectrumEnabled: '显示频谱',
       spectrumEnabledHint: '在对话左侧显示一条随音频跳动的频谱条。',
-      spectrumHeight: '最大高度',
-      spectrumHeightHint: '频谱条最多占窗口高度的百分比。',
+      spectrumHeight: '竖向长度',
+      spectrumHeightHint: '频谱条由上到下占用的高度，按窗口高度的百分比。',
+      spectrumOffset: '水平偏移',
+      spectrumOffsetHint: '以侧栏右边缘为基准，向右或向左微调。',
       spectrumColor: '频谱颜色',
       spectrumColorHint: '柱子的颜色；浅色主题下白色几乎看不见。',
       spectrumOpacity: '不透明度',
@@ -236,7 +240,8 @@ window.__ModuleLoader__.load({
       custom: null,
       spectrum: {
         enabled: true,
-        maxHeightPct: 16,
+        maxHeightPct: 30,
+        offsetPx: 0,
         color: '#ffffff',
         opacity: 0.7,
       },
@@ -1856,8 +1861,11 @@ window.__ModuleLoader__.load({
 
     // ---- spectrum ----
 
-    /** Bars drawn in the strip; more would blur into a solid block. */
-    const SPECTRUM_BARS = 22
+    /** Bars drawn in the strip at the smallest span; the count grows with height. */
+    const SPECTRUM_MIN_BARS = 8
+    const SPECTRUM_MAX_BARS = 44
+    /** Height of one bar plus its gap, in CSS pixels. */
+    const SPECTRUM_ROW_PX = 14
     /** Repaint ceiling: the bars only need to look alive. */
     const SPECTRUM_MIN_FRAME_MS = 1000 / 30
     /** Bins worth drawing; the top of the range carries almost no music energy. */
@@ -1868,16 +1876,55 @@ window.__ModuleLoader__.load({
     /**
      * Frequency bands, low at the bottom, spaced logarithmically so the bass
      * does not take over the whole strip.
+     * @param {number} barCount how many rows the strip currently holds.
+     * @returns {Array<[number, number]>} inclusive-exclusive bin ranges per bar.
      */
-    const SPECTRUM_RANGES = (() => {
+    function spectrumRanges(barCount) {
       const ranges = []
-      for (let index = 0; index < SPECTRUM_BARS; index += 1) {
-        const from = Math.floor(((index / SPECTRUM_BARS) ** 1.6) * SPECTRUM_USABLE_BINS)
-        const to = Math.floor((((index + 1) / SPECTRUM_BARS) ** 1.6) * SPECTRUM_USABLE_BINS)
+      for (let index = 0; index < barCount; index += 1) {
+        const from = Math.floor(((index / barCount) ** 1.6) * SPECTRUM_USABLE_BINS)
+        const to = Math.floor((((index + 1) / barCount) ** 1.6) * SPECTRUM_USABLE_BINS)
         ranges.push([from, Math.max(from + 1, Math.min(to, SPECTRUM_USABLE_BINS))])
       }
       return ranges
-    })()
+    }
+
+    /**
+     * Right edge of the sidebar column, in CSS pixels.
+     *
+     * The sidebar is a plain `<div>` with a hashed class, so it cannot be
+     * selected by name; it does expose `data-sidebar-toggle` and
+     * `data-sidebar-scrollport` inside itself, and this footer carries our own
+     * entry. From any of those, climb until an ancestor looks like the column:
+     * tall, narrower than half the window.
+     * @returns {number | null} the edge, or null when the sidebar is not there.
+     */
+    function findSidebarRight() {
+      let starts = []
+      try {
+        starts = [
+          ['scrollport', document.querySelector('[data-sidebar-scrollport]')],
+          ['toggle', document.querySelector('[data-sidebar-toggle]')],
+          ['entry', document.querySelector('.sound-set-entry')],
+        ]
+      } catch {
+        return null
+      }
+      const viewportWidth = window.innerWidth
+      const viewportHeight = window.innerHeight
+      for (const [via, start] of starts) {
+        if (start === null || start === undefined) continue
+        let node = start
+        for (let depth = 0; depth < 8 && node !== null; depth += 1) {
+          const rect = node.getBoundingClientRect()
+          if (rect.width > 40 && rect.height > viewportHeight * 0.5 && rect.width < viewportWidth * 0.5) {
+            return { right: Math.round(rect.right), via }
+          }
+          node = node.parentElement
+        }
+      }
+      return null
+    }
 
     /**
      * The spectrum strip living at the left edge of the conversation.
@@ -1894,30 +1941,42 @@ window.__ModuleLoader__.load({
         ? settings.spectrum
         : fallback
       const enabled = cfg === null || cfg.enabled !== false
-      const heightPct = clamp(Math.round(typeof cfg.maxHeightPct === 'number' ? cfg.maxHeightPct : fallback.maxHeightPct), 2, 40)
+      const heightPct = clamp(Math.round(typeof cfg.maxHeightPct === 'number' ? cfg.maxHeightPct : fallback.maxHeightPct), 5, 90)
+      const offsetPx = clamp(Math.round(typeof cfg.offsetPx === 'number' ? cfg.offsetPx : 0), -200, 400)
       const color = typeof cfg.color === 'string' ? cfg.color : fallback.color
       const alpha = clamp(typeof cfg.opacity === 'number' ? cfg.opacity : fallback.opacity, 0.05, 1)
       const volume = settings !== null && typeof settings.volume === 'number' ? clamp(settings.volume, 0, 1) : 1
 
       const stripRef = useRef(null)
       const canvasRef = useRef(null)
-      const [anchor, setAnchor] = useState(56)
+      const [sidebarRight, setSidebarRight] = useState(56)
+      const anchor = sidebarRight + offsetPx
 
-      // Sit just right of the sidebar. Its width changes when the column is
-      // collapsed, so re-measure on resize and on a slow poll: the collapse is
-      // animated and does not always resize the element ResizeObserver sees.
+      // Sit flush against the sidebar's right edge, at the left edge of the
+      // conversation. Re-measure on resize and on a slow poll: collapsing the
+      // column is animated and does not always fire a resize.
       useEffect(() => {
         if (!enabled) return undefined
+        let reported = ''
         const measure = () => {
-          let node = null
+          const found = findSidebarRight()
+          const next = found === null ? 56 : found.right
+          setSidebarRight((previous) => (previous === next ? previous : next))
+          // One record per distinct measurement: enough to tell from disk
+          // whether the sidebar was found at all, and by which hook.
+          const stamp = `${next}:${found === null ? 'fallback' : found.via}`
+          if (stamp === reported) return
+          reported = stamp
           try {
-            node = document.querySelector('aside, [data-slot="sidebar"], [data-sidebar]')
+            void fetch(`${BASE}/diagnostic`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action: `spectrum-anchor=${stamp}`, instance: 'spectrum' }),
+              keepalive: true,
+            }).catch(() => {})
           } catch {
-            node = null
+            // Diagnostics must never break the strip.
           }
-          const rect = node === null ? null : node.getBoundingClientRect()
-          const next = rect !== null && rect.width > 0 ? Math.round(rect.right) : 56
-          setAnchor((previous) => (previous === next ? previous : next))
         }
         measure()
         window.addEventListener('resize', measure)
@@ -1938,10 +1997,12 @@ window.__ModuleLoader__.load({
         if (context2d === null) return undefined
 
         const bins = new Uint8Array(engine.binCount())
-        const levels = new Float32Array(SPECTRUM_BARS)
+        const levels = new Float32Array(SPECTRUM_MAX_BARS)
         let frame = 0
         let lastPaint = 0
         let shownOpacity = -1
+        let cachedBars = 0
+        let cachedRanges = []
 
         const paint = () => {
           const rect = strip.getBoundingClientRect()
@@ -1962,15 +2023,23 @@ window.__ModuleLoader__.load({
           }
           if (opacity <= 0.01) return
 
+          // The row count follows the span, so a taller strip keeps the same
+          // visual density instead of stretching its bars.
+          const barCount = clamp(Math.round(rect.height / SPECTRUM_ROW_PX), SPECTRUM_MIN_BARS, SPECTRUM_MAX_BARS)
+          if (barCount !== cachedBars) {
+            cachedBars = barCount
+            cachedRanges = spectrumRanges(barCount)
+          }
+
           engine.spectrumInto(bins)
           context2d.clearRect(0, 0, width, height)
           // A very short strip would spend more height on gaps than on bars, so
           // the rows tighten up instead of pushing each other off the top.
-          const gap = height > SPECTRUM_BARS * 3 ? Math.max(1, Math.round(2 * dpr)) : 0
-          const barHeight = Math.max(1, (height - gap * (SPECTRUM_BARS - 1)) / SPECTRUM_BARS)
+          const gap = height > barCount * 3 ? Math.max(1, Math.round(2 * dpr)) : 0
+          const barHeight = Math.max(1, (height - gap * (barCount - 1)) / barCount)
           context2d.fillStyle = color
-          for (let index = 0; index < SPECTRUM_BARS; index += 1) {
-            const [from, to] = SPECTRUM_RANGES[index]
+          for (let index = 0; index < barCount; index += 1) {
+            const [from, to] = cachedRanges[index]
             let peak = 0
             for (let bin = from; bin < to; bin += 1) {
               const value = bins[bin]
@@ -2018,9 +2087,12 @@ window.__ModuleLoader__.load({
           top: '50%',
           transform: 'translateY(-50%)',
           width: `${SPECTRUM_STRIP_WIDTH}px`,
-          // The cap is a share of the window height, so it scales with the
+          // The span is a share of the window height, so it scales with the
           // window the same way the widget does.
-          height: `clamp(48px, ${heightPct}vh, 60vh)`,
+          height: `clamp(48px, ${heightPct}vh, 92vh)`,
+          // Soften the top so the last row does not end with a hard line.
+          maskImage: 'linear-gradient(to top, #000 62%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to top, #000 62%, transparent 100%)',
           opacity: 0,
           pointerEvents: 'none',
           userSelect: 'none',
@@ -2611,7 +2683,8 @@ window.__ModuleLoader__.load({
       const spectrumCfg = settings.spectrum !== null && settings.spectrum !== undefined
         ? settings.spectrum
         : FALLBACK_SETTINGS.spectrum
-      const spectrumPct = clamp(Math.round(typeof spectrumCfg.maxHeightPct === 'number' ? spectrumCfg.maxHeightPct : 16), 2, 40)
+      const spectrumPct = clamp(Math.round(typeof spectrumCfg.maxHeightPct === 'number' ? spectrumCfg.maxHeightPct : 30), 5, 90)
+      const spectrumOffset = clamp(Math.round(typeof spectrumCfg.offsetPx === 'number' ? spectrumCfg.offsetPx : 0), -200, 400)
       const spectrumColor = typeof spectrumCfg.color === 'string' ? spectrumCfg.color : '#ffffff'
       const spectrumOpacity = Math.round(clamp(typeof spectrumCfg.opacity === 'number' ? spectrumCfg.opacity : 0.7, 0, 1) * 100)
       const widgetVideoName = widgetCfg.video === 'custom'
@@ -3207,17 +3280,40 @@ window.__ModuleLoader__.load({
             h('input', {
               type: 'range',
               'aria-label': t('spectrumHeight'),
-              min: 2,
-              max: 40,
+              min: 5,
+              max: 90,
               step: 1,
               value: spectrumPct,
               style: styles.range,
               onChange: (event) => {
-                commit({ spectrum: { maxHeightPct: clamp(Math.round(Number(event.target.value)), 2, 40) } })
+                commit({ spectrum: { maxHeightPct: clamp(Math.round(Number(event.target.value)), 5, 90) } })
               },
             }),
             h('span', { style: { ...styles.muted, width: '40px', textAlign: 'right' } },
               `${spectrumPct}${t('percent')}`),
+          ),
+        ),
+
+        h('div', { style: styles.row },
+          h('div', null,
+            h('div', { style: styles.label }, t('spectrumOffset')),
+            h('div', { style: styles.hint }, t('spectrumOffsetHint')),
+          ),
+          h('div', { style: styles.control },
+            h('input', {
+              type: 'range',
+              'aria-label': t('spectrumOffset'),
+              min: -200,
+              max: 400,
+              step: 1,
+              value: spectrumOffset,
+              style: styles.range,
+              onChange: (event) => {
+                commit({ spectrum: { offsetPx: clamp(Math.round(Number(event.target.value)), -200, 400) } })
+              },
+            }),
+            h('span', { style: { ...styles.muted, width: '52px', textAlign: 'right' } },
+              `${spectrumOffset}px`),
           ),
         ),
 
