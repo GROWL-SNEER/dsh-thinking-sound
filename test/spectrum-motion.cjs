@@ -1,27 +1,26 @@
 /**
- * Two different questions about the spectrum bars.
+ * The spectrum must bounce: peaks reach the top, ordinary passages fall to rest.
  *
- * 1. Capability — can every bar move? A sweep that walks a tone from the lowest
- *    to the highest audible bin must make every row rise. This catches the bug
- *    where the band mapping left the top rows with an empty bin range.
- * 2. Restraint — does the strip rest low? Under music, the typical bar should be
- *    short and only transients should reach full length.
- *
- * It deliberately does NOT require every bar to be moving all the time: a band
- * with no energy is supposed to look quiet.
+ * Two questions, run against the shipped maths:
+ *   1. Capability — a sweep across the band must lift every row (no dead bars).
+ *   2. Bounce — under music, every row should travel a large part of its length,
+ *      while the strip spends most of its time low instead of pinned at the top.
  */
 const BIN_COUNT = 128
 const USABLE_RATIO = 0.62
 const USABLE_CAP = 256
-const RESPONSE_GAMMA = 1.2
-const SMOOTHING = 0.55
+const HOLD_DECAY = 0.999
+const GATE_BASE = 0.5
+const GATE_PER_GAIN = 0.12
+const FALL_BASE = 0.6
+const FALL_PER_GAIN = 0.1
+const RISE = 0.55
 const FPS = 30
 
-const CAPABLE_HEIGHT = 0.3
-const MAX_PINNED = 2
-const MAX_MEDIAN = 0.35
+const MIN_SWING = 0.6
+const MAX_MEDIAN = 0.65
+const MIN_P90 = 0.85
 
-/** Mirrors spectrumRanges(). */
 function ranges(rows) {
   const usable = Math.max(8, Math.min(Math.floor(BIN_COUNT * USABLE_RATIO), USABLE_CAP))
   const out = []
@@ -33,22 +32,22 @@ function ranges(rows) {
   return out
 }
 
-/** A single tone walking across the usable bins. */
 function sweepBins(frame, frames) {
-  const position = (frame / frames) * (Math.floor(BIN_COUNT * USABLE_RATIO) - 1)
+  const usable = Math.floor(BIN_COUNT * USABLE_RATIO)
+  const position = (frame / frames) * (usable - 1)
   const bins = new Array(BIN_COUNT).fill(0)
-  for (let bin = 0; bin < Math.floor(BIN_COUNT * USABLE_RATIO); bin += 1) {
+  for (let bin = 0; bin < usable; bin += 1) {
     const distance = Math.abs(bin - position)
     if (distance <= 2.5) bins[bin] = Math.round(255 * (1 - distance / 3))
   }
   return bins
 }
 
-/** A music-like spectrum with a hard codec cutoff. */
 function musicBins(frame) {
   const seconds = frame / FPS
+  const usable = Math.floor(BIN_COUNT * USABLE_RATIO)
   const bins = new Array(BIN_COUNT).fill(0)
-  for (let bin = 0; bin < Math.floor(BIN_COUNT * USABLE_RATIO); bin += 1) {
+  for (let bin = 0; bin < usable; bin += 1) {
     const rolloff = 1 / (1 + (bin / 16) ** 1.25)
     const motion = 0.45 + 0.55 * Math.abs(Math.sin(seconds * 2.1 + bin * 0.27))
     const flutter = 0.85 + 0.15 * Math.sin(seconds * 7.3 + bin)
@@ -57,12 +56,18 @@ function musicBins(frame) {
   return bins
 }
 
-function simulate(rows, frames, source, collect) {
+function simulate(rows, frames, source, gain) {
   const bands = ranges(rows)
   const levels = new Float32Array(rows)
+  const holds = new Float32Array(rows)
+  const low = new Float32Array(rows).fill(1)
+  const high = new Float32Array(rows).fill(0)
   const peaks = new Float32Array(rows)
   const samples = []
-  let pinned = 0
+  const gate = Math.min(0.85, Math.max(0.15, GATE_BASE + (gain - 1) * GATE_PER_GAIN))
+  const fall = Math.min(0.9, Math.max(0.4, FALL_BASE + (gain - 1) * FALL_PER_GAIN))
+  const span = Math.max(1e-6, 1 - gate)
+
   for (let frame = 0; frame < frames; frame += 1) {
     const bins = source(frame, frames)
     for (let index = 0; index < rows; index += 1) {
@@ -71,35 +76,44 @@ function simulate(rows, frames, source, collect) {
       for (let bin = from; bin < to; bin += 1) {
         if (bins[bin] > peak) peak = bins[bin]
       }
-      const target = (peak / 255) ** RESPONSE_GAMMA
-      levels[index] = levels[index] * SMOOTHING + target * (1 - SMOOTHING)
+      const raw = peak / 255
+      holds[index] = Math.max(raw, holds[index] * HOLD_DECAY)
+      const relative = raw / Math.max(holds[index], 0.1)
+      const target = Math.min(1, Math.max(0, (relative - gate) / span))
+      const rate = target > levels[index] ? RISE : fall
+      levels[index] = levels[index] * (1 - rate) + target * rate
       if (levels[index] > peaks[index]) peaks[index] = levels[index]
-      if (collect && frame >= 60) {
+      if (frame >= 90) {
+        if (levels[index] < low[index]) low[index] = levels[index]
+        if (levels[index] > high[index]) high[index] = levels[index]
         samples.push(levels[index])
-        if (levels[index] > 0.95) pinned += 1
       }
     }
   }
   samples.sort((a, b) => a - b)
+  const swing = Array.from({ length: rows }, (_, i) => high[i] - low[i])
   return {
-    peaks,
-    median: samples.length === 0 ? 0 : samples[Math.floor(samples.length / 2)] || 0,
-    pinnedRatio: samples.length === 0 ? 0 : (100 * pinned) / samples.length,
+    capable: Array.from(peaks).filter((value) => value >= 0.5).length,
+    worstPeak: Math.min(...Array.from(peaks)),
+    averageSwing: swing.reduce((sum, value) => sum + value, 0) / rows,
+    median: samples[Math.floor(samples.length / 2)],
+    p90: samples[Math.floor(samples.length * 0.9)],
   }
 }
 
 let failures = 0
 for (const rows of [24, 34, 49, 64]) {
-  const sweep = simulate(rows, 600, sweepBins, false)
-  const capable = Array.from(sweep.peaks).filter((value) => value >= CAPABLE_HEIGHT)
-  const music = simulate(rows, 900, musicBins, true)
-  const okay = capable.length === rows && music.pinnedRatio <= MAX_PINNED && music.median <= MAX_MEDIAN
+  const sweep = simulate(rows, 600, sweepBins, 1)
+  const music = simulate(rows, 900, musicBins, 1)
+  const okay = sweep.capable === rows
+    && music.averageSwing >= MIN_SWING
+    && music.median <= MAX_MEDIAN
+    && music.p90 >= MIN_P90
   if (!okay) failures += 1
   console.log(
-    `rows=${rows}  capable=${capable.length}/${rows} (weakest ${Math.min(
-      ...Array.from(sweep.peaks),
-    ).toFixed(2)})  median=${music.median.toFixed(2)}  pinned=${music.pinnedRatio.toFixed(1)}%  `
-    + `${okay ? 'ok' : 'FAIL'}`,
+    `rows=${rows}  capable=${sweep.capable}/${rows} (weakest peak ${sweep.worstPeak.toFixed(2)})`
+    + `  swing=${music.averageSwing.toFixed(2)}  median=${music.median.toFixed(2)}`
+    + `  p90=${music.p90.toFixed(2)}  ${okay ? 'ok' : 'FAIL'}`,
   )
 }
 

@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
       spectrumEnabled: 'Show the spectrum',
       spectrumEnabledHint: 'A strip beside the conversation that follows the playing clip.',
       spectrumGain: 'Amplitude',
-      spectrumGainHint: 'How far a bar travels for the same level; higher swings further.',
+      spectrumGainHint: 'Higher values make the bars fall deeper and faster after each peak.',
       spectrumBars: 'Rows',
       spectrumBarsHint: 'How many bars the strip holds; more rows fill the column more densely.',
       spectrumBarWidth: 'Bar length',
@@ -177,7 +177,7 @@ window.__ModuleLoader__.load({
       spectrumEnabled: '显示频谱',
       spectrumEnabledHint: '在对话左侧显示一条随音频跳动的频谱条。',
       spectrumGain: '振幅',
-      spectrumGainHint: '同一个音量下柱体能伸缩多远，数值越大摆动越夸张。',
+      spectrumGainHint: '数值越大，柱体在峰值之后回落得越深、越快。',
       spectrumBars: '柱体数量',
       spectrumBarsHint: '频谱包含多少根柱子；越多越密，可铺满左侧。',
       spectrumBarWidth: '柱体长度',
@@ -2125,12 +2125,19 @@ window.__ModuleLoader__.load({
     const SPECTRUM_USABLE_BINS = 256
     const SPECTRUM_USABLE_RATIO = 0.62
     /**
-     * Response curve. Every band is mapped to real bins (see spectrumRanges), so
-     * each bar *can* move; this curve only keeps the resting level low so peaks
-     * stand out instead of the whole strip hugging the ceiling. No artificial
-     * per-band lift: a quiet band is allowed to look quiet.
+     * Each band keeps a slow peak hold, and the bar shows where the current level
+     * sits between that peak and a gate. Peaks therefore reach full length while
+     * ordinary passages fall to rest — the bounce, without pinning every bar at
+     * the ceiling. The `amplitude` setting raises the gate and speeds the fall.
      */
-    const SPECTRUM_RESPONSE_GAMMA = 1.2
+    const SPECTRUM_HOLD_DECAY = 0.999
+    /** Gate (0..1) and fall rate at amplitude 1.0. */
+    const SPECTRUM_GATE_BASE = 0.5
+    const SPECTRUM_GATE_PER_GAIN = 0.12
+    const SPECTRUM_FALL_BASE = 0.6
+    const SPECTRUM_FALL_PER_GAIN = 0.1
+    /** Rise is quick and fixed; the drop is what the amplitude setting shapes. */
+    const SPECTRUM_RISE = 0.55
 
     /**
      * Frequency bands, low at the bottom, spaced logarithmically so the bass
@@ -2383,6 +2390,7 @@ window.__ModuleLoader__.load({
 
         const bins = new Uint8Array(engine.binCount())
         const levels = new Float32Array(MAX_SPECTRUM_BARS)
+        const holds = new Float32Array(MAX_SPECTRUM_BARS)
         let frame = 0
         let lastPaint = 0
         let shownOpacity = -1
@@ -2483,14 +2491,19 @@ window.__ModuleLoader__.load({
                 const value = bins[bin]
                 if (value > peak) peak = value
               }
-              // Absolute level, shaped by a curve: ordinary passages sit low and
-              // only transients reach full length. A band with no energy simply
-              // stays short — it is not the renderer's job to invent movement.
-              target = (peak / 255) ** SPECTRUM_RESPONSE_GAMMA
+              // Level relative to this band's own slow peak, then gated: a peak
+              // reads full, anything under the gate reads rest.
+              const raw = peak / 255
+              holds[index] = Math.max(raw, holds[index] * SPECTRUM_HOLD_DECAY)
+              const relative = raw / Math.max(holds[index], 0.1)
+              const gate = Math.min(0.85, Math.max(0.15,
+                SPECTRUM_GATE_BASE + (gain - 1) * SPECTRUM_GATE_PER_GAIN))
+              target = Math.min(1, Math.max(0, (relative - gate) / Math.max(1e-6, 1 - gate)))
             }
-            // A little inertia: bars fall slower than they rise. The gain
-            // stretches how far a bar travels for the same level.
-            levels[index] = levels[index] * 0.55 + Math.min(1, target * gain) * 0.45
+            // Quick rise, and a fall whose speed follows the amplitude setting.
+            const fall = Math.min(0.9, Math.max(0.4, SPECTRUM_FALL_BASE + (gain - 1) * SPECTRUM_FALL_PER_GAIN))
+            const rate = target > levels[index] ? SPECTRUM_RISE : fall
+            levels[index] = levels[index] * (1 - rate) + target * rate
             const length = Math.max(2, levels[index] * width)
             // Low frequencies at the bottom, like a rotated equaliser.
             const y = height - (index + 1) * slot + inset
