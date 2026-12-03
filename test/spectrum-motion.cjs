@@ -1,24 +1,23 @@
 /**
- * Does the spectrum rest low, with only transients reaching full length?
+ * Two different questions about the spectrum bars.
  *
- * The analyser reports 128 linearly spaced bins; recordings are brick-walled
- * around 15–16 kHz, so bins above that are exactly zero. This runs the shipped
- * maths over a synthetic music spectrum and checks three properties:
- *   - no row is dead (every bar swings at all),
- *   - the strip is not parked at the ceiling,
- *   - the typical level is low (bars rest, peaks spike).
+ * 1. Capability — can every bar move? A sweep that walks a tone from the lowest
+ *    to the highest audible bin must make every row rise. This catches the bug
+ *    where the band mapping left the top rows with an empty bin range.
+ * 2. Restraint — does the strip rest low? Under music, the typical bar should be
+ *    short and only transients should reach full length.
+ *
+ * It deliberately does NOT require every bar to be moving all the time: a band
+ * with no energy is supposed to look quiet.
  */
 const BIN_COUNT = 128
 const USABLE_RATIO = 0.62
 const USABLE_CAP = 256
-const TREBLE_LIFT = 4
-const LIFT_EXPONENT = 2
-const RESPONSE_GAMMA = 1.8
+const RESPONSE_GAMMA = 1.2
 const SMOOTHING = 0.55
-const FRAMES = 900
-const WARMUP = 60
 const FPS = 30
-const MIN_SWING = 0.1
+
+const CAPABLE_HEIGHT = 0.3
 const MAX_PINNED = 2
 const MAX_MEDIAN = 0.35
 
@@ -34,57 +33,73 @@ function ranges(rows) {
   return out
 }
 
-/** A music-ish spectrum with a hard codec cutoff. */
-function spectrumAt(seconds, bin) {
-  if (bin >= Math.floor(BIN_COUNT * USABLE_RATIO)) return 0
-  const rolloff = 1 / (1 + (bin / 16) ** 1.25)
-  const motion = 0.45 + 0.55 * Math.abs(Math.sin(seconds * 2.1 + bin * 0.27))
-  const flutter = 0.85 + 0.15 * Math.sin(seconds * 7.3 + bin)
-  return Math.max(0, Math.min(255, Math.round(255 * rolloff * motion * flutter)))
+/** A single tone walking across the usable bins. */
+function sweepBins(frame, frames) {
+  const position = (frame / frames) * (Math.floor(BIN_COUNT * USABLE_RATIO) - 1)
+  const bins = new Array(BIN_COUNT).fill(0)
+  for (let bin = 0; bin < Math.floor(BIN_COUNT * USABLE_RATIO); bin += 1) {
+    const distance = Math.abs(bin - position)
+    if (distance <= 2.5) bins[bin] = Math.round(255 * (1 - distance / 3))
+  }
+  return bins
 }
 
-let failures = 0
-for (const rows of [24, 34, 49, 64]) {
+/** A music-like spectrum with a hard codec cutoff. */
+function musicBins(frame) {
+  const seconds = frame / FPS
+  const bins = new Array(BIN_COUNT).fill(0)
+  for (let bin = 0; bin < Math.floor(BIN_COUNT * USABLE_RATIO); bin += 1) {
+    const rolloff = 1 / (1 + (bin / 16) ** 1.25)
+    const motion = 0.45 + 0.55 * Math.abs(Math.sin(seconds * 2.1 + bin * 0.27))
+    const flutter = 0.85 + 0.15 * Math.sin(seconds * 7.3 + bin)
+    bins[bin] = Math.max(0, Math.min(255, Math.round(255 * rolloff * motion * flutter)))
+  }
+  return bins
+}
+
+function simulate(rows, frames, source, collect) {
   const bands = ranges(rows)
   const levels = new Float32Array(rows)
-  const low = new Float32Array(rows).fill(1)
-  const high = new Float32Array(rows).fill(0)
+  const peaks = new Float32Array(rows)
   const samples = []
-  let pinnedFrames = 0
-
-  for (let frame = 0; frame < FRAMES; frame += 1) {
-    const seconds = frame / FPS
+  let pinned = 0
+  for (let frame = 0; frame < frames; frame += 1) {
+    const bins = source(frame, frames)
     for (let index = 0; index < rows; index += 1) {
       const [from, to] = bands[index]
       let peak = 0
       for (let bin = from; bin < to; bin += 1) {
-        const value = spectrumAt(seconds, bin)
-        if (value > peak) peak = value
+        if (bins[bin] > peak) peak = bins[bin]
       }
-      const lift = 1 + ((index / Math.max(1, rows - 1)) ** LIFT_EXPONENT) * (TREBLE_LIFT - 1)
-      const target = Math.min(1, (peak / 255) * lift) ** RESPONSE_GAMMA
+      const target = (peak / 255) ** RESPONSE_GAMMA
       levels[index] = levels[index] * SMOOTHING + target * (1 - SMOOTHING)
-      if (frame >= WARMUP) {
-        if (levels[index] < low[index]) low[index] = levels[index]
-        if (levels[index] > high[index]) high[index] = levels[index]
-        if (levels[index] > 0.95) pinnedFrames += 1
+      if (levels[index] > peaks[index]) peaks[index] = levels[index]
+      if (collect && frame >= 60) {
         samples.push(levels[index])
+        if (levels[index] > 0.95) pinned += 1
       }
     }
   }
-
   samples.sort((a, b) => a - b)
-  const median = samples[Math.floor(samples.length / 2)]
-  const dead = []
-  for (let index = 0; index < rows; index += 1) {
-    if (high[index] - low[index] < MIN_SWING) dead.push(index)
+  return {
+    peaks,
+    median: samples.length === 0 ? 0 : samples[Math.floor(samples.length / 2)] || 0,
+    pinnedRatio: samples.length === 0 ? 0 : (100 * pinned) / samples.length,
   }
-  const pinnedRatio = (100 * pinnedFrames) / samples.length
-  const okay = dead.length === 0 && pinnedRatio <= MAX_PINNED && median <= MAX_MEDIAN
+}
+
+let failures = 0
+for (const rows of [24, 34, 49, 64]) {
+  const sweep = simulate(rows, 600, sweepBins, false)
+  const capable = Array.from(sweep.peaks).filter((value) => value >= CAPABLE_HEIGHT)
+  const music = simulate(rows, 900, musicBins, true)
+  const okay = capable.length === rows && music.pinnedRatio <= MAX_PINNED && music.median <= MAX_MEDIAN
   if (!okay) failures += 1
   console.log(
-    `rows=${rows}  dead=${dead.length}${dead.length > 0 ? ` (${dead.join(',')})` : ''}`
-    + `  median=${median.toFixed(2)}  pinned=${pinnedRatio.toFixed(1)}%  ${okay ? 'ok' : 'FAIL'}`,
+    `rows=${rows}  capable=${capable.length}/${rows} (weakest ${Math.min(
+      ...Array.from(sweep.peaks),
+    ).toFixed(2)})  median=${music.median.toFixed(2)}  pinned=${music.pinnedRatio.toFixed(1)}%  `
+    + `${okay ? 'ok' : 'FAIL'}`,
   )
 }
 

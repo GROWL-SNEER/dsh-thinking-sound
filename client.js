@@ -2124,12 +2124,13 @@ window.__ModuleLoader__.load({
     /** Bins worth drawing: above ~15 kHz recordings carry almost nothing. */
     const SPECTRUM_USABLE_BINS = 256
     const SPECTRUM_USABLE_RATIO = 0.62
-    /** High bands carry far less energy; lift them so the top rows still move. */
-    const SPECTRUM_TREBLE_LIFT = 4
-    /** The lift is concentrated on the treble, leaving the bass at its own level. */
-    const SPECTRUM_LIFT_EXPONENT = 2
-    /** Response curve: pulls the resting level down so only peaks reach the top. */
-    const SPECTRUM_RESPONSE_GAMMA = 1.8
+    /**
+     * Response curve. Every band is mapped to real bins (see spectrumRanges), so
+     * each bar *can* move; this curve only keeps the resting level low so peaks
+     * stand out instead of the whole strip hugging the ceiling. No artificial
+     * per-band lift: a quiet band is allowed to look quiet.
+     */
+    const SPECTRUM_RESPONSE_GAMMA = 1.2
 
     /**
      * Frequency bands, low at the bottom, spaced logarithmically so the bass
@@ -2483,11 +2484,9 @@ window.__ModuleLoader__.load({
                 if (value > peak) peak = value
               }
               // Absolute level, shaped by a curve: ordinary passages sit low and
-              // only transients reach full length, so the strip rests instead of
-              // hugging the ceiling.
-              const lift = 1 + ((index / Math.max(1, rows - 1)) ** SPECTRUM_LIFT_EXPONENT)
-                * (SPECTRUM_TREBLE_LIFT - 1)
-              target = Math.min(1, (peak / 255) * lift) ** SPECTRUM_RESPONSE_GAMMA
+              // only transients reach full length. A band with no energy simply
+              // stays short — it is not the renderer's job to invent movement.
+              target = (peak / 255) ** SPECTRUM_RESPONSE_GAMMA
             }
             // A little inertia: bars fall slower than they rise. The gain
             // stretches how far a bar travels for the same level.
