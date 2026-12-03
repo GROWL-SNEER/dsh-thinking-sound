@@ -2108,8 +2108,10 @@ window.__ModuleLoader__.load({
     const MAX_SPECTRUM_BAR_LENGTH = 25
     /** Repaint ceiling: the bars only need to look alive. */
     const SPECTRUM_MIN_FRAME_MS = 1000 / 30
-    /** Bins worth drawing; the top of the range carries almost no music energy. */
-    const SPECTRUM_USABLE_BINS = 96
+    /** Bins worth drawing: the whole analyser range, so no row is left dead. */
+    const SPECTRUM_USABLE_BINS = 256
+    /** High bands carry far less energy; lift them so the top rows still move. */
+    const SPECTRUM_TREBLE_LIFT = 1.6
 
     /**
      * Frequency bands, low at the bottom, spaced logarithmically so the bass
@@ -2117,12 +2119,18 @@ window.__ModuleLoader__.load({
      * @param {number} barCount how many rows the strip currently holds.
      * @returns {Array<[number, number]>} inclusive-exclusive bin ranges per bar.
      */
-    function spectrumRanges(barCount) {
+    function spectrumRanges(barCount, binCount) {
+      // Never ask for more bins than the analyser reports, and never leave a row
+      // with an empty range: such a row would sit at its minimum forever.
+      const usable = Math.max(8, Math.min(
+        binCount === undefined ? SPECTRUM_USABLE_BINS : binCount,
+        SPECTRUM_USABLE_BINS,
+      ))
       const ranges = []
       for (let index = 0; index < barCount; index += 1) {
-        const from = Math.floor(((index / barCount) ** 1.6) * SPECTRUM_USABLE_BINS)
-        const to = Math.floor((((index + 1) / barCount) ** 1.6) * SPECTRUM_USABLE_BINS)
-        ranges.push([from, Math.max(from + 1, Math.min(to, SPECTRUM_USABLE_BINS))])
+        const from = Math.floor(((index / barCount) ** 1.6) * usable)
+        const to = Math.floor((((index + 1) / barCount) ** 1.6) * usable)
+        ranges.push([Math.min(from, usable - 1), Math.max(from + 1, Math.min(to, usable))])
       }
       return ranges
     }
@@ -2393,7 +2401,7 @@ window.__ModuleLoader__.load({
           )
           if (rows !== cachedBars) {
             cachedBars = rows
-            cachedRanges = spectrumRanges(rows)
+            cachedRanges = spectrumRanges(rows, bins.length)
           }
 
           // A stopped clip drains the bars to their resting length rather than
@@ -2454,7 +2462,10 @@ window.__ModuleLoader__.load({
                 const value = bins[bin]
                 if (value > peak) peak = value
               }
-              target = peak / 255
+              // Rows at the top are the treble bands; lift them so they respond
+              // to music instead of hovering at zero.
+              const lift = 1 + (index / Math.max(1, rows - 1)) * (SPECTRUM_TREBLE_LIFT - 1)
+              target = Math.min(1, (peak / 255) * lift)
             }
             // A little inertia: bars fall slower than they rise.
             levels[index] = levels[index] * 0.55 + target * 0.45
