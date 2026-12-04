@@ -437,26 +437,44 @@ async function readBody(request, limit) {
 }
 
 /**
- * Reject a state-changing request that did not come from this origin.
+ * Reject a state-changing request that did not come from this page's origin.
  *
- * Browsers attach `Origin` to a cross-site write and mark `Sec-Fetch-Site`, so
- * a foreign page cannot reach these routes; a local non-browser caller, such as
- * the verification commands used during development, sends neither header.
+ * `webServer` offers no access check for a named route — the handler receives a
+ * raw request — so the check has to happen here. The host does offer
+ * `getOrigin()`, its own canonical origin, which beats comparing against the
+ * request's `Host` header: that header is attacker-controlled, a value the host
+ * computes is not.
+ *
+ *   - `Sec-Fetch-Site` must be absent or name this page, never another site;
+ *   - a write must carry an `Origin`, and it must equal the host's own origin.
+ *     A browser always sends `Origin` on a non-GET request, so requiring it
+ *     costs nothing real and refuses everything that is not a page on this
+ *     server: a local process, a leaked port on the LAN, a form on another site;
+ *   - `Origin: null` (sandboxed frame, some file:// pages) is refused outright.
+ *
+ * Reads stay open: a GET has no side effect here, and the browser's same-origin
+ * policy already stops another page from reading the response.
  * @param {import('node:http').IncomingMessage} request the request.
+ * @param {string | null} expectedOrigin the host's canonical origin, when known.
  * @returns {string | null} the rejection reason, or null when allowed.
  */
-function rejectForeignWrite(request) {
+function rejectForeignWrite(request, expectedOrigin) {
   const site = request.headers['sec-fetch-site']
   if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') return 'cross-site request rejected'
   const origin = request.headers.origin
-  if (typeof origin === 'string' && origin !== '' && origin !== 'null') {
-    try {
-      if (new URL(origin).host !== request.headers.host) return 'cross-origin request rejected'
-    } catch {
-      return 'malformed origin rejected'
-    }
+  if (typeof origin !== 'string' || origin === '' || origin === 'null') {
+    return 'writes must come from this page (same-origin Origin header required)'
   }
-  return null
+  if (expectedOrigin !== null) {
+    return origin === expectedOrigin ? null : 'cross-origin request rejected'
+  }
+  // Before the listener names its origin there is nothing better to compare
+  // against than the request's own Host header; keep that as the fallback.
+  try {
+    return new URL(origin).host === request.headers.host ? null : 'cross-origin request rejected'
+  } catch {
+    return 'malformed origin rejected'
+  }
 }
 
 /**
@@ -845,6 +863,21 @@ export function apply(ctx, config) {
       }))
     }
 
+    /** The host's canonical origin, resolved once the listener is bound. */
+    let expectedOrigin
+    function hostOrigin() {
+      if (expectedOrigin !== undefined) return expectedOrigin
+      try {
+        const value = scoped.webServer.getOrigin()
+        expectedOrigin = typeof value === 'string' && value !== '' ? value : null
+      } catch {
+        // Before `listen` binds a port the host cannot name its origin; fall back
+        // to the Host comparison rather than refusing every write.
+        expectedOrigin = null
+      }
+      return expectedOrigin
+    }
+
     /**
      * Answer a write request whose origin check failed.
      * @param {import('node:http').IncomingMessage} request the request.
@@ -852,7 +885,7 @@ export function apply(ctx, config) {
      * @returns {boolean} whether the request was rejected.
      */
     function rejected(request, response) {
-      const reason = rejectForeignWrite(request)
+      const reason = rejectForeignWrite(request, hostOrigin())
       if (reason === null) return false
       sendJson(response, 403, { error: 'forbidden', message: reason })
       return true

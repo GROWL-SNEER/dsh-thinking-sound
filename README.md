@@ -52,6 +52,20 @@ Sidebar **Sound Set**, or Plugins → Sound Set → configuration.
 - Widget: your own MP4 / WebM, auto background keying, both flips, speed, opacity, composer snap.
 - Spectrum: 6–64 bars, length, amplitude, colour, gradient direction and both stops, head/tail radii.
 
+## 安全 · Security
+
+插件的 HTTP 路由挂在 DSH 自己的 web 服务下，因此这里说明它们接受什么：
+
+- **写入只接受同源请求。** 所有会改变状态的方法（POST）都必须带 Origin，且它必须等于 DSH 自己的 origin（取自宿主的 webServer.getOrigin()，不是请求里的 Host）。没有 Origin、Origin: null、Sec-Fetch-Site: cross-site、或来自本机其它端口的请求一律 403。
+- **读取是只读的。** GET 没有副作用；浏览器同源策略本身会阻止其它页面读取响应。
+- **不发送任何 CORS 响应头**，所以浏览器不会放行跨源读取。
+- **上传有上限**：音频与视频各 25 MB。
+- 数据只存在本机 <dsh home>/thinking-sound/。
+
+DSH 的 webServer.register 不提供路由级鉴权，所以上面这道检查由插件自己实现（
+equireOrigin 逻辑见 index.js 的 
+ejectForeignWrite）。如果你发现任何绕过方式，请开 issue。
+
 ## 许可 · License
 
 MIT © GROWL-SNEER

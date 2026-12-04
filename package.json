@@ -1,6 +1,6 @@
 {
   "name": "dsh-thinking-sound",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Plays an audio clip of your choice while the agent is thinking and working, with a draggable video widget and a sidebar settings panel.",
   "license": "MIT",

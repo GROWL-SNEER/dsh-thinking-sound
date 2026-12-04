@@ -55,6 +55,9 @@ function activate(root) {
             routes.set(route.path, route.handler)
             return () => routes.delete(route.path)
           },
+          getOrigin() {
+            return ORIGIN
+          },
         },
         effect(factory) {
           const dispose = factory()
@@ -85,10 +88,21 @@ function loadWith(root) {
  * @param {Buffer | null} body payload.
  * @returns {object} a request-shaped async iterable.
  */
+const ORIGIN = 'http://127.0.0.1:55748'
+const HOST = '127.0.0.1:55748'
+
 function request(method, headers = {}, body = null) {
+  // A browser always sends Origin on a non-GET request, so the default request
+  // stands in for one; pass `origin: null` to model a request without it.
+  const merged = { ...headers }
+  if (method !== 'GET' && method !== 'HEAD' && merged.origin === undefined) {
+    merged.origin = ORIGIN
+    if (merged.host === undefined) merged.host = HOST
+  }
+  if (merged.origin === null) delete merged.origin
   return {
     method,
-    headers,
+    headers: merged,
     [Symbol.asyncIterator]() {
       const chunks = body === null ? [] : [body]
       let index = 0
@@ -342,6 +356,14 @@ check('304 carries no body', notModified.body.length === 0)
 // ── 6. cross-origin writes are refused ──────────────────────────────────
 const foreign = await call(routes, '/settings', request('POST', { origin: 'http://evil.example' }, Buffer.from('{"autoPlay":true}')))
 check('cross-origin POST is refused with 403', foreign.status === 403, String(foreign.status))
+const noOrigin = await call(routes, '/settings', request('POST', { origin: null }, Buffer.from('{"autoPlay":true}')))
+check('a write without an Origin header is refused', noOrigin.status === 403, String(noOrigin.status))
+const nullOrigin = await call(routes, '/settings', request('POST', { origin: 'null' }, Buffer.from('{"autoPlay":true}')))
+check('an opaque Origin is refused', nullOrigin.status === 403, String(nullOrigin.status))
+const crossSite = await call(routes, '/settings', request('POST', { 'sec-fetch-site': 'cross-site' }, Buffer.from('{"autoPlay":true}')))
+check('a cross-site fetch is refused', crossSite.status === 403, String(crossSite.status))
+const otherPort = await call(routes, '/settings', request('POST', { origin: 'http://127.0.0.1:9', host: '127.0.0.1:9' }, Buffer.from('{"autoPlay":true}')))
+check('another port on this machine is still cross-origin', otherPort.status === 403, String(otherPort.status))
 const sameOrigin = await call(routes, '/settings', request('POST', {
   origin: 'http://127.0.0.1:55748',
   host: '127.0.0.1:55748',
