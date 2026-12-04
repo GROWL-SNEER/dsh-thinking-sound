@@ -12,7 +12,7 @@ Let your agent sing while it thinks and works.
 
 ## 安装 · Install
 
-在 DSH 的**插件市场**里搜索 **Sound Set** 或 **思考时歌唱** 一键安装；
+在 DSH 的**插件市场**里搜索 **dsh-thinking-sound**可 一键安装；
 也可以在「插件 → 添加插件」里填 `https://github.com/GROWL-SNEER/dsh-thinking-sound`。
 
 Install from the DSH plugin market (search **Sound Set**), or add
